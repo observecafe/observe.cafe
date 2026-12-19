@@ -30,3 +30,29 @@ content/
   zh-cn/               Chinese translations
   ja/                  Japanese translations
 ```
+
+## Deployment
+
+Pushing to `main` triggers `.github/workflows/hugo.yml`, which builds the site and
+publishes it to GitHub Pages (source: GitHub Actions).
+
+### Custom domain (observe.cafe)
+
+The apex domain `observe.cafe` is bound to the repository (`static/CNAME`). At the
+domain's DNS provider, point the apex to GitHub Pages with these A records:
+
+```
+185.199.108.153
+185.199.109.153
+185.199.110.153
+185.199.111.153
+```
+
+Optionally add a `www` CNAME → `observecafe.github.io`. Once DNS propagates, GitHub
+verifies the domain and issues the HTTPS certificate automatically.
+
+### Analytics
+
+Umami will be wired after the Hobby site is registered; the website ID and script
+domain are then added to the head template.
+
