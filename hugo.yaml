@@ -1,0 +1,96 @@
+baseURL: https://observe.cafe/
+title: 见微小馆 · The Observability Café
+theme: PaperMod
+defaultContentLanguage: en
+defaultContentLanguageInSubdir: false
+enableRobotsTXT: true
+enableGitInfo: false
+hasCJKLanguage: true
+pygmentsCodeFences: true
+pygmentsUseClasses: true
+
+params:
+  description: "见微知著. See the small, know the whole. 可观测性个人技术品牌站点"
+  author: observecafe
+  defaultTheme: auto
+  showToc: true
+  showReadingTime: true
+  showPostNavLinks: true
+  showBreadCrumbs: true
+  hideSummary: false
+  socialIcons:
+    - name: github
+      url: "https://github.com/observecafe"
+    - name: rss
+      url: /index.xml
+
+languages:
+  en:
+    label: English
+    weight: 1
+    params:
+      description: "See the small, know the whole. An observability engineering blog."
+    menu:
+      main:
+        - identifier: home
+          name: Home
+          url: /
+          weight: 1
+        - identifier: posts
+          name: Posts
+          url: /posts/
+          weight: 2
+        - identifier: archives
+          name: Archives
+          url: /archives/
+          weight: 3
+        - identifier: about
+          name: About
+          url: /about/
+          weight: 4
+  zh-cn:
+    label: 中文
+    weight: 2
+    params:
+      description: "见微知著. 可观测性个人技术品牌站点"
+    menu:
+      main:
+        - identifier: home
+          name: 首页
+          url: /
+          weight: 1
+        - identifier: posts
+          name: 文章
+          url: /posts/
+          weight: 2
+        - identifier: archives
+          name: 归档
+          url: /archives/
+          weight: 3
+        - identifier: about
+          name: 关于
+          url: /about/
+          weight: 4
+  ja:
+    label: 日本語
+    weight: 3
+    params:
+      description: "See the small, know the whole. オブザーバビリティ技術ブログ"
+    menu:
+      main:
+        - identifier: home
+          name: ホーム
+          url: /
+          weight: 1
+        - identifier: posts
+          name: 記事
+          url: /posts/
+          weight: 2
+        - identifier: archives
+          name: アーカイブ
+          url: /archives/
+          weight: 3
+        - identifier: about
+          name: 概要
+          url: /about/
+          weight: 4
