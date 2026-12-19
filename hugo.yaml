@@ -9,6 +9,11 @@ hasCJKLanguage: true
 pygmentsCodeFences: true
 pygmentsUseClasses: true
 
+taxonomies:
+  tag: tags
+  category: categories
+  series: series
+
 params:
   description: "见微知著. See the small, know the whole. 可观测性个人技术品牌站点"
   author: observecafe
@@ -28,6 +33,7 @@ languages:
   en:
     label: English
     weight: 1
+    locale: en_US
     params:
       description: "See the small, know the whole. An observability engineering blog."
     menu:
@@ -40,17 +46,26 @@ languages:
           name: Posts
           url: /posts/
           weight: 2
+        - identifier: series
+          name: Series
+          url: /series/
+          weight: 3
         - identifier: archives
           name: Archives
           url: /archives/
-          weight: 3
+          weight: 4
+        - identifier: subscribe
+          name: Subscribe
+          url: /subscribe/
+          weight: 5
         - identifier: about
           name: About
           url: /about/
-          weight: 4
+          weight: 6
   zh-cn:
     label: 中文
     weight: 2
+    locale: zh_CN
     params:
       description: "见微知著. 可观测性个人技术品牌站点"
     menu:
@@ -63,17 +78,26 @@ languages:
           name: 文章
           url: /posts/
           weight: 2
+        - identifier: series
+          name: 专栏
+          url: /series/
+          weight: 3
         - identifier: archives
           name: 归档
           url: /archives/
-          weight: 3
+          weight: 4
+        - identifier: subscribe
+          name: 订阅
+          url: /subscribe/
+          weight: 5
         - identifier: about
           name: 关于
           url: /about/
-          weight: 4
+          weight: 6
   ja:
     label: 日本語
     weight: 3
+    locale: ja_JP
     params:
       description: "See the small, know the whole. オブザーバビリティ技術ブログ"
     menu:
@@ -86,11 +110,19 @@ languages:
           name: 記事
           url: /posts/
           weight: 2
+        - identifier: series
+          name: シリーズ
+          url: /series/
+          weight: 3
         - identifier: archives
           name: アーカイブ
           url: /archives/
-          weight: 3
+          weight: 4
+        - identifier: subscribe
+          name: 購読
+          url: /subscribe/
+          weight: 5
         - identifier: about
           name: 概要
           url: /about/
-          weight: 4
+          weight: 6

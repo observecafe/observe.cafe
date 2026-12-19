@@ -1,0 +1,35 @@
+/* The Observability Café — warm paper & coffee palette */
+
+:root {
+    --theme: #f7f1e8;
+    --entry: #fffdf9;
+    --primary: #6f4527;
+    --secondary: #8a7462;
+    --tertiary: #e8dccb;
+    --content: #3a2e25;
+    --code-bg: #f0e7d8;
+    --code-block-bg: #2b211b;
+    --border: #e6d8c4;
+}
+
+:root[data-theme="dark"] {
+    --theme: #1f1a16;
+    --entry: #2a231d;
+    --primary: #e8d3bd;
+    --secondary: #b89f8a;
+    --tertiary: #3d332b;
+    --content: #d9c8b8;
+    --code-bg: #2a231d;
+    --code-block-bg: #171310;
+    --border: #3a3028;
+}
+
+/* Warm selection highlight */
+::selection {
+    background: rgba(111, 69, 39, 0.18);
+}
+
+/* Wordmark: slightly warmer heading weight */
+.site-title {
+    letter-spacing: 0.01em;
+}
