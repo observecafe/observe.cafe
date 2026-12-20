@@ -22,6 +22,6 @@ The subtitle says it: *See the small, know the whole.* Good observability starts
 ### Connect
 
 - [GitHub](https://github.com/observecafe)
-- [X](https://x.com/observecafe)
+- [X (Twitter)](https://x.com/observecafe)
 - [LinkedIn](https://www.linkedin.com/in/observecafe)
 - [dev.to](https://dev.to/observecafe)
