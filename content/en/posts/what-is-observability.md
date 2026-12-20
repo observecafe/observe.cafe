@@ -36,18 +36,6 @@ Strip it down to three things:
 
 One point easy to miss: observability is a property of the system, not a product you buy. Owning a platform doesn't make the system observable; whether the data can be combined freely and whether the team knows how to investigate is what counts.
 
-## How a few sources phrase it
-
-The wording differs, but the core is the same: understand the current state of a system from the data it produces.
-
-| Source | Phrasing |
-| --- | --- |
-| *Observability Engineering* | Understand any novel state from existing telemetry through ad hoc, cross-dimensional investigation — no predefined questions, no code change. |
-| Dynatrace | The ability to measure the current state of a system based on the data it generates, such as logs, metrics, and traces. |
-| Honeycomb / Charity Majors | The ability to ask arbitrary questions about your environment without having to know ahead of time what you wanted to ask. |
-
-Vendor wording leans on "understanding the current state"; the book sets the bar higher: whether you can handle something you haven't seen before.
-
 ## Monitoring vs. observability
 
 The two get conflated, but they're layered, not competing.
