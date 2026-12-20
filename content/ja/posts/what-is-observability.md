@@ -22,7 +22,7 @@ categories: [deep-dive]
 
 もともと航空機や回路といった物理系のための理論でしたが、分散ソフトウェアに移ってきたのは事情が変わったからです。リクエストはゲートウェイ、認証、業務サービス、キャッシュ、DB、キューを渡り歩き、インスタンスは入れ替わりトポロジーは変わり、障害は誰も見たことのない組み合わせから生まれます。内部を直接のぞけない以上、吐き出されるシグナルを読むしかありません。これが制御理論の定義のソフトウェア版です。
 
-## 原書での定義
+## 『Observability Engineering』の定義
 
 『Observability Engineering: Achieving Production Excellence』（Charity Majors、Liz Fong-Jones、George Crabtree、Shahrokh Moshiri 著）は冒頭で厳しめの定義を示しています。
 

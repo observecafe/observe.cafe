@@ -22,7 +22,7 @@ Think of an aircraft. Altitude, throttle position, and attitude are internal sta
 
 The idea was originally built for physical systems like aircraft and circuits. It moved into software because distributed systems changed the picture: a request crosses gateway, auth, business services, cache, database, and queue; instances come and go and the topology shifts; failures often come from a combination nobody has seen before. You can't look inside, so you read the signals coming out. That's the control-theory definition applied to software.
 
-## How the book defines it
+## The definition in Observability Engineering
 
 *Observability Engineering: Achieving Production Excellence* (Charity Majors, Liz Fong-Jones, George Crabtree, Shahrokh Moshiri) opens with a strict version:
 

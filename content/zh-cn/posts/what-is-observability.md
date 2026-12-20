@@ -22,7 +22,7 @@ categories: [deep-dive]
 
 这套理论原本描述飞行器、电路这类物理系统。搬到软件上，是因为分布式系统的处境变了：一次请求要穿过网关、认证、业务服务、缓存、数据库、消息队列；实例不断创建销毁，拓扑随时在变；线上故障又常常来自一种没出现过的组合。你看不到系统内部，只能读它吐出来的信号，这正是控制理论那个定义在软件里的样子。
 
-## 原书怎么定义
+## 可观测性工程 书中的定义
 
 《Observability Engineering: Achieving Production Excellence》（Charity Majors、Liz Fong-Jones、George Crabtree、Shahrokh Moshiri 著）开篇给了一个偏严格的说法：
 
