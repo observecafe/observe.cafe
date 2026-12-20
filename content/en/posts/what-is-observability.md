@@ -12,8 +12,6 @@ categories: [deep-dive]
 
 Observability is what lets you figure out what's happening inside a system from the signals it emits.
 
-The part that matters most: when you hit a problem you didn't anticipate, you can still work it out from data you already collected — no pre-added instrumentation, no code change required.
-
 ## Where the term comes from
 
 Observability isn't an industry coinage. In 1960, mathematician Rudolf E. Kalman introduced it in control theory: how well a system's internal state can be inferred from measurements of its external outputs.
