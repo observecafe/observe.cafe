@@ -79,5 +79,5 @@ Later posts will cover metric design, structured logging, tracing and context pr
 
 ## Further reading
 
-- [Dynatrace — Observe and explore](https://docs.dynatrace.com/docs/observe-and-explore)
+- [Dynatrace — Observe](https://docs.dynatrace.com/latest/observe)
 - [Honeycomb — How Observability Differs from Traditional Monitoring](https://www.honeycomb.io/blog/observability-differs-traditional-monitoring)
