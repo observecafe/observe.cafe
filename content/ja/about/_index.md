@@ -19,4 +19,9 @@ translationKey: about
 
 副題のとおり *See the small, know the whole* 。良いオブザーバビリティは小さなシグナル——遅延の上昇、エラーログ、欠落したトレース——から始まり、システム全体へと推論を広げます。このサイトはその領域での学びを記録し、再現可能で根拠のある内容を、適用範囲を明確にしてお届けします。
 
-[GitHub](https://github.com/observecafe) でご連絡ください。
+### 連絡先
+
+- [GitHub](https://github.com/observecafe)
+- [X](https://x.com/observecafe)
+- [LinkedIn](https://www.linkedin.com/in/observecafe)
+- [dev.to](https://dev.to/observecafe)

@@ -19,4 +19,9 @@ translationKey: about
 
 副标已经说明：*见微知著*。好的可观测性从细小的信号开始——一次延迟上涨、一条错误日志、一段缺失的链路——再推及整套系统。本站记录我在这个领域工作中积累的经验，力求可复现、有据可依，并如实标注适用边界。
 
-在 [GitHub](https://github.com/observecafe) 上联系我。
+### 联系我
+
+- [GitHub](https://github.com/observecafe)
+- [X](https://x.com/observecafe)
+- [LinkedIn](https://www.linkedin.com/in/observecafe)
+- [dev.to](https://dev.to/observecafe)

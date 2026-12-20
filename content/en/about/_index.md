@@ -19,4 +19,9 @@ translationKey: about
 
 The subtitle says it: *See the small, know the whole.* Good observability starts from small signals — a latency spike, an error log, a trace gap — and lets you reason about the whole system. This site collects what I learn working in that space, written to be reproducible, evidence-based, and honest about its boundaries.
 
-Connect on [GitHub](https://github.com/observecafe).
+### Connect
+
+- [GitHub](https://github.com/observecafe)
+- [X](https://x.com/observecafe)
+- [LinkedIn](https://www.linkedin.com/in/observecafe)
+- [dev.to](https://dev.to/observecafe)
