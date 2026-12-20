@@ -48,8 +48,9 @@ domain's DNS provider, point the apex to GitHub Pages with these A records:
 185.199.111.153
 ```
 
-Optionally add a `www` CNAME → `observecafe.github.io`. Once DNS propagates, GitHub
-verifies the domain and issues the HTTPS certificate automatically.
+`www` is a CNAME → `observecafe.github.io` (no repository name), and redirects to
+the apex. Once DNS propagates, GitHub verifies the domain and issues the HTTPS
+certificate automatically.
 
 ### Analytics
 
