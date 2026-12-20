@@ -53,6 +53,7 @@ verifies the domain and issues the HTTPS certificate automatically.
 
 ### Analytics
 
-Umami will be wired after the Hobby site is registered; the website ID and script
-domain are then added to the head template.
+Umami (Hobby cloud) is wired through `params.umami` in `hugo.yaml` (website ID and
+script source) and injected by `layouts/_partials/extend_head.html`. The script
+loads only in production builds; local `hugo server` sessions are not tracked.
 

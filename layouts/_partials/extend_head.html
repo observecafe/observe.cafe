@@ -1,0 +1,8 @@
+{{- /* Umami analytics — loaded in production builds only */ -}}
+{{- if hugo.IsProduction | or (eq site.Params.env "production") }}
+{{- with site.Params.umami }}
+{{- if .website_id }}
+<script defer src="{{ .src }}" data-website-id="{{ .website_id }}"></script>
+{{- end }}
+{{- end }}
+{{- end }}

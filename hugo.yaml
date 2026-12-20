@@ -18,6 +18,9 @@ params:
   description: "见微知著. See the small, know the whole. 可观测性个人技术品牌站点"
   author: observecafe
   defaultTheme: auto
+  umami:
+    website_id: "20753197-7834-4c7f-aed9-05dbe14da5bf"
+    src: "https://cloud.umami.is/script.js"
   showToc: true
   showReadingTime: true
   showPostNavLinks: true
