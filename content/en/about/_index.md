@@ -5,7 +5,7 @@ translationKey: about
 
 ## About The Observability Café
 
-**见微小馆 · The Observability Café** is a personal technical blog focused on observability: how to collect, reason about, and act on telemetry from distributed systems.
+**The Observability Café · 见微小馆** is a personal technical blog focused on observability: how to collect, reason about, and act on telemetry from distributed systems.
 
 ### What you'll find here
 

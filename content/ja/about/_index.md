@@ -5,7 +5,7 @@ translationKey: about
 
 ## The Observability Café について
 
-**見微小館 · The Observability Café** は、オブザーバビリティに特化した個人技術ブログです。分散システムからテレメトリを収集し、理解し、判断に活かす方法を扱います。
+**The Observability Café · 見微小館** は、オブザーバビリティに特化した個人技術ブログです。分散システムからテレメトリを収集し、理解し、判断に活かす方法を扱います。
 
 ### 扱うトピック
 

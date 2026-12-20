@@ -1,6 +1,6 @@
-# 见微小馆 · The Observability Café
+# The Observability Café · 见微小馆
 
-> 见微知著. See the small, know the whole.
+> See the small, know the whole. 见微知著.
 
 A personal observability engineering blog at <https://observe.cafe/>. It explains how to collect, reason about, and act on telemetry from distributed systems — metrics, logs, traces, OpenTelemetry, SLOs, alerting, and the practice of building systems you can understand from their signals.
 
