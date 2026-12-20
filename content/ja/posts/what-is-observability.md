@@ -79,5 +79,4 @@ categories: [deep-dive]
 
 ## 参考
 
-- [Dynatrace — Observe](https://docs.dynatrace.com/latest/observe)
 - [Honeycomb — How Observability Differs from Traditional Monitoring](https://www.honeycomb.io/blog/observability-differs-traditional-monitoring)
