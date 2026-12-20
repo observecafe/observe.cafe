@@ -36,25 +36,3 @@ Articles are published in three languages:
 - 日本語
 
 An RSS feed is available at <https://observe.cafe/index.xml>.
-
-## Start reading
-
-- [What Is Observability](https://observe.cafe/posts/what-is-observability/) — the definition, how observability differs from monitoring, and what metrics, logs, and traces each contribute.
-
-## Repository layout
-
-```
-content/
-  en/        English content (default language)
-  zh-cn/     Chinese translations
-  ja/        Japanese translations
-```
-
-Each article shares a `translationKey` across the three languages.
-
-## Local development
-
-```bash
-hugo server -D   # preview locally, including drafts
-hugo             # production build into public/
-```
