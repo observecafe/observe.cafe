@@ -37,6 +37,7 @@ languages:
     label: English
     weight: 1
     locale: en_US
+    contentDir: content/en
     params:
       description: "See the small, know the whole. An observability engineering blog."
     menu:
@@ -69,6 +70,7 @@ languages:
     label: 中文
     weight: 2
     locale: zh_CN
+    contentDir: content/zh-cn
     params:
       description: "见微知著. 可观测性个人技术品牌站点"
     menu:
@@ -101,6 +103,7 @@ languages:
     label: 日本語
     weight: 3
     locale: ja_JP
+    contentDir: content/ja
     params:
       description: "See the small, know the whole. オブザーバビリティ技術ブログ"
     menu:
