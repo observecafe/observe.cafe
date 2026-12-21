@@ -3,8 +3,6 @@ title: 概要
 translationKey: about
 ---
 
-![The Observability Café — observe.cafe](/images/logo-lockup.svg)
-
 ## The Observability Café について
 
 **The Observability Café · 見微小館** は、オブザーバビリティに特化した個人技術ブログです。分散システムからテレメトリを収集し、理解し、判断に活かす方法を扱います。

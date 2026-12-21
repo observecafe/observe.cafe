@@ -31,17 +31,6 @@ params:
       url: "https://github.com/observecafe"
     - name: rss
       url: /index.xml
-  label:
-    icon: "/images/logo-mark.svg"
-    iconHeight: 30
-  assets:
-    favicon: "/images/favicon.svg"
-    favicon16x16: "/images/favicon-16x16.png"
-    favicon32x32: "/images/favicon-32x32.png"
-    apple_touch_icon: "/images/apple-touch-icon.png"
-    safari_pinned_tab: "/images/favicon.svg"
-    theme_color: "#F7F4EF"
-    msapplication_TileColor: "#F7F4EF"
 
 languages:
   en:
