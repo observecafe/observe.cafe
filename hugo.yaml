@@ -16,6 +16,8 @@ taxonomies:
 
 params:
   description: "See the small, know the whole. 见微知著. 可观测性个人技术品牌站点"
+  images:
+    - /images/og-cover.jpeg
   author: observecafe
   defaultTheme: auto
   umami:
