@@ -33,3 +33,18 @@
 .site-title {
     letter-spacing: 0.01em;
 }
+
+/* Brand lockup on the About page: centered, capped width */
+.post-content p img[src*="logo-lockup"] {
+    display: block;
+    margin: 0 auto 1.5rem;
+    max-width: 320px;
+    width: 100%;
+    height: auto;
+}
+
+/* Header mark aligned with the site title */
+.header .logo img {
+    vertical-align: middle;
+    margin-right: 8px;
+}

@@ -3,6 +3,8 @@ title: About
 translationKey: about
 ---
 
+![The Observability Café — observe.cafe](/images/logo-lockup.svg)
+
 ## About The Observability Café
 
 **The Observability Café · 见微小馆** is a personal technical blog focused on observability: how to collect, reason about, and act on telemetry from distributed systems.
