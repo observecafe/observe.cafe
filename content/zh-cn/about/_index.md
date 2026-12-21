@@ -3,6 +3,8 @@ title: 关于
 translationKey: about
 ---
 
+![The Observability Café — observe.cafe](/images/logo-lockup.jpeg)
+
 ## 关于见微小馆
 
 **The Observability Café · 见微小馆** 是一个聚焦可观测性的个人技术博客，讨论如何从分布式系统中采集、理解并依据遥测信号采取行动。
