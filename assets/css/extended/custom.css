@@ -44,8 +44,3 @@
     border-radius: 14px;
 }
 
-/* Header mark aligned with the site title */
-.header .logo img {
-    vertical-align: middle;
-    margin-right: 8px;
-}

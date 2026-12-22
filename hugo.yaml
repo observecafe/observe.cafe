@@ -33,9 +33,6 @@ params:
       url: "https://github.com/observecafe"
     - name: rss
       url: /index.xml
-  label:
-    icon: "/images/logo-mark.png"
-    iconHeight: 30
   assets:
     favicon: "/images/favicon-32x32.png"
     favicon16x16: "/images/favicon-16x16.png"
