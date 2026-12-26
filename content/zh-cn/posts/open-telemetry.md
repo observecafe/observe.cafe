@@ -29,7 +29,7 @@ OpenTelemetry（常简称 OTel）是一套厂商中立的可观测性标准和�
 
 OTel 不只是一个 SDK，它统一了四件事。
 
-**统一的信号模型。** 指标（Metrics）、日志（Logs）、链路追踪（Traces）是三类核心信号，性能剖析（Profiles）等新信号也在加入。它们不是各采各的：同一条 Trace 里的 Span、同一次请求关联的日志和指标，带着相同的上下文与资源属性，可以互相跳转。这正是[什么是可观测性](/zh-cn/posts/what-is-observability/)一文里说的"三类信号要能互相下钻"，OTel 提供了实现这种关联的标准底座。
+**统一的信号模型。** 指标（Metrics）、日志（Logs）、链路追踪（Traces）是三类核心信号，性能剖析（Profiles）等新信号也在加入。它们不是各采各的：同一条 Trace 里的 Span、同一次请求关联的日志和指标，带着相同的上下文与资源属性，可以互相跳转。这正是[可观测性是什么](/zh-cn/posts/what-is-observability/)一文里说的"三类信号要能互相下钻"，OTel 提供了实现这种关联的标准底座。
 
 **统一的字段约定，即语义约定（Semantic Conventions）。** 光有格式还不够：A 厂商叫 `http.url`，B 厂商叫 `url`，数据照样对不上。OTel 规定了一组标准属性名，比如 `service.name`、`http.request.method`、`http.response.status_code`、`http.route`、`db.system`，HTTP、数据库、RPC、消息队列等常见场景都有对应约定。各家后端读到的是同一套词汇，看板和查询才能复用。
 

@@ -1,5 +1,5 @@
 ---
-title: "什么是可观测性"
+title: "可观测性是什么"
 date: 2026-12-20T10:00:00+08:00
 draft: false
 translationKey: what-is-observability
