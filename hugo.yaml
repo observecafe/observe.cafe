@@ -20,6 +20,7 @@ params:
     - /images/og-cover.jpeg
   author: observecafe
   defaultTheme: auto
+  disableSpecial1stPost: true
   umami:
     website_id: "20753197-7834-4c7f-aed9-05dbe14da5bf"
     src: "https://cloud.umami.is/script.js"
