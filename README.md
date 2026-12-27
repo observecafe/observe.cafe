@@ -29,10 +29,14 @@ Written for engineers, SREs, and platform and observability practitioners workin
 
 ## Languages
 
-Articles are published in three languages:
+Articles are published in seven languages:
 
 - English (default)
 - 中文
 - 日本語
+- Español
+- Français
+- Português
+- العربية
 
 An RSS feed is available at <https://observe.cafe/index.xml>.

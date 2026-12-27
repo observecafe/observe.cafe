@@ -44,3 +44,14 @@
     border-radius: 14px;
 }
 
+/* Keep code blocks, ASCII diagrams, and inline code LTR in RTL languages */
+[dir="rtl"] .post-content pre,
+[dir="rtl"] .post-content code {
+    direction: ltr;
+    unicode-bidi: isolate;
+}
+
+[dir="rtl"] .post-content pre {
+    text-align: left;
+}
+
