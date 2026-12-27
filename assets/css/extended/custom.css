@@ -1,6 +1,7 @@
 /* The Observability Café — warm paper & coffee palette */
 
 :root {
+    --nav-width: 1120px;
     --theme: #f7f1e8;
     --entry: #fffdf9;
     --primary: #6f4527;
@@ -32,6 +33,15 @@
 /* Wordmark: slightly warmer heading weight */
 .site-title {
     letter-spacing: 0.01em;
+}
+
+/* Keep multilingual header navigation comfortably on a single row */
+.lang-menu a {
+    padding: 0 0.3rem;
+}
+
+.menu {
+    column-gap: 18px;
 }
 
 /* Brand lockup on the About page: centered, capped width, rounded backing */

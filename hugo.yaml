@@ -61,22 +61,18 @@ languages:
           name: Posts
           url: /posts/
           weight: 2
-        - identifier: series
-          name: Series
-          url: /series/
-          weight: 3
         - identifier: archives
           name: Archives
           url: /archives/
-          weight: 4
+          weight: 3
         - identifier: subscribe
           name: Subscribe
           url: /subscribe/
-          weight: 5
+          weight: 4
         - identifier: about
           name: About
           url: /about/
-          weight: 6
+          weight: 5
   zh-cn:
     label: 中文
     weight: 2
@@ -94,22 +90,18 @@ languages:
           name: 文章
           url: /posts/
           weight: 2
-        - identifier: series
-          name: 专栏
-          url: /series/
-          weight: 3
         - identifier: archives
           name: 归档
           url: /archives/
-          weight: 4
+          weight: 3
         - identifier: subscribe
           name: 订阅
           url: /subscribe/
-          weight: 5
+          weight: 4
         - identifier: about
           name: 关于
           url: /about/
-          weight: 6
+          weight: 5
   ja:
     label: 日本語
     weight: 3
@@ -128,22 +120,18 @@ languages:
           name: 記事
           url: /posts/
           weight: 2
-        - identifier: series
-          name: シリーズ
-          url: /series/
-          weight: 3
         - identifier: archives
           name: アーカイブ
           url: /archives/
-          weight: 4
+          weight: 3
         - identifier: subscribe
           name: 購読
           url: /subscribe/
-          weight: 5
+          weight: 4
         - identifier: about
           name: 概要
           url: /about/
-          weight: 6
+          weight: 5
   es:
     label: Español
     weight: 4
@@ -161,22 +149,18 @@ languages:
           name: Artículos
           url: /posts/
           weight: 2
-        - identifier: series
-          name: Series
-          url: /series/
-          weight: 3
         - identifier: archives
           name: Archivo
           url: /archives/
-          weight: 4
+          weight: 3
         - identifier: subscribe
           name: Suscribirse
           url: /subscribe/
-          weight: 5
+          weight: 4
         - identifier: about
           name: Acerca de
           url: /about/
-          weight: 6
+          weight: 5
   fr:
     label: Français
     weight: 5
@@ -194,22 +178,18 @@ languages:
           name: Articles
           url: /posts/
           weight: 2
-        - identifier: series
-          name: Séries
-          url: /series/
-          weight: 3
         - identifier: archives
           name: Archives
           url: /archives/
-          weight: 4
+          weight: 3
         - identifier: subscribe
           name: S'abonner
           url: /subscribe/
-          weight: 5
+          weight: 4
         - identifier: about
           name: À propos
           url: /about/
-          weight: 6
+          weight: 5
   pt:
     label: Português
     weight: 6
@@ -227,22 +207,18 @@ languages:
           name: Artigos
           url: /posts/
           weight: 2
-        - identifier: series
-          name: Séries
-          url: /series/
-          weight: 3
         - identifier: archives
           name: Arquivo
           url: /archives/
-          weight: 4
+          weight: 3
         - identifier: subscribe
           name: Assinar
           url: /subscribe/
-          weight: 5
+          weight: 4
         - identifier: about
           name: Sobre
           url: /about/
-          weight: 6
+          weight: 5
   ar:
     label: العربية
     weight: 7
@@ -261,19 +237,15 @@ languages:
           name: المقالات
           url: /posts/
           weight: 2
-        - identifier: series
-          name: السلاسل
-          url: /series/
-          weight: 3
         - identifier: archives
           name: الأرشيف
           url: /archives/
-          weight: 4
+          weight: 3
         - identifier: subscribe
           name: الاشتراك
           url: /subscribe/
-          weight: 5
+          weight: 4
         - identifier: about
           name: حول
           url: /about/
-          weight: 6
+          weight: 5
