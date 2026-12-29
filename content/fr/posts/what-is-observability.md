@@ -73,7 +73,7 @@ Aucun tableau de bord n'avait été prévu pour ce scénario et aucune instrumen
 
 ## En résumé
 
-L'observabilité est issue de la théorie du contrôle : déduire l'état interne à partir des sorties externes. Dans les logiciels distribués, cela signifie élucider des problèmes imprévus à partir de signaux riches en dimensions et à haute cardinalité. La surveillance protège contre le connu, l'observabilité explore l'inconnu, et les deux se complètent. Les métriques, les journaux et les traces sont le point de départ ; pouvoir découper les données librement est ce qui compte vraiment.
+L'observabilité est issue de la théorie du contrôle : déduire l'état interne à partir des sorties externes. Dans les logiciels distribués, cela signifie élucider des problèmes imprévus à partir de signaux riches en dimensions et à haute cardinalité. La surveillance couvre les problèmes connus, tandis que l'observabilité permet d'enquêter sur des pannes inédites ; les deux se complètent. Les métriques, les journaux et les traces forment la base, mais ce qui fait la différence, c'est de pouvoir les recouper selon n'importe quelle dimension.
 
 Les prochains articles aborderont la conception des métriques, la journalisation structurée, le traçage distribué et la propagation de contexte, l'instrumentation OpenTelemetry, ainsi que les SLO et l'alerting.
 

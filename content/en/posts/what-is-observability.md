@@ -73,7 +73,7 @@ No dashboard was pre-built for this, and no instrumentation had to go back in â€
 
 ## Wrap-up
 
-Observability comes from control theory: inferring internal state from external outputs. In distributed software, it means working out unanticipated problems from high-cardinality, high-dimensional signals. Monitoring guards the known; observability explores the unknown; they complement each other. Metrics, logs, and traces are the starting point; being able to slice freely is what counts.
+Observability comes from control theory: inferring internal state from external outputs. In distributed software, it means working out unanticipated problems from high-cardinality, high-dimensional signals. Monitoring covers known issues while observability investigates failures you haven't seen before, and the two complement each other. Metrics, logs, and traces are the foundation; being able to slice across arbitrary dimensions is what counts.
 
 Later posts will cover metric design, structured logging, tracing and context propagation, OpenTelemetry instrumentation, and SLOs and alerting.
 

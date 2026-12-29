@@ -12,11 +12,11 @@ categories: [deep-dive]
 
 OpenTelemetry (abreviado como OTel) é um padrão e conjunto de ferramentas open-source de observabilidade, independente de fornecedor. Ele define como os dados de telemetria devem ser instrumentados, transportados e nomeados, além de fornecer um SDK unificado e um agente de coleta que enviam métricas, logs e traces das suas aplicações para o backend de sua escolha.
 
-Pense nele como a tomada universal e o padrão de contêineres da observabilidade. No passado, cada fornecedor tinha seu próprio formato de plugue e tamanho de contêiner; uma vez conectados, seus dados ficavam presos àquele ecossistema. O OTel padroniza tanto a interface quanto a embalagem. A carga continua sendo sua; para qual armazém você a envia fica a seu critério.
+No passado, cada fornecedor de monitoramento tinha seu próprio SDK, formato de dados e interface de envio; uma vez integrada, a aplicação ficava presa a um único backend. O OTel unifica a interface de instrumentação e o protocolo de transporte: o padrão define como coletar os dados, e você escolhe para qual backend enviá-los.
 
 ## Por que existe
 
-Para entender o OTel, vale olhar para o período de fragmentação de padrões que ele encerrou.
+O OTel surgiu para encerrar o cenário de fragmentação de padrões de instrumentação dos primeiros anos.
 
 - Por volta de 2016, a Uber lançou o OpenTracing para unificar a API de tracing: aplicações instrumentam contra uma interface padrão, enquanto o backend por trás — Jaeger ou Zipkin — se torna uma escolha de implantação.
 - Em 2018, o Google lançou o OpenCensus, outra biblioteca de instrumentação unificada, com escopo mais amplo cobrindo tanto métricas quanto traces.
@@ -100,7 +100,7 @@ Se mais tarde o time trocar um SaaS comercial por uma plataforma auto-hospedada 
 ## Equívocos comuns
 
 - **"OTel é apenas uma ferramenta de tracing."** Ele cobre métricas, logs e traces, com profiles e outros sinais novos a caminho. Tracing é apenas a parte mais conhecida.
-- **"OTel é um backend ou uma plataforma de APM."** Não é. Ele não armazena, consulta, alerta nem visualiza; isso é papel do backend. O OTel resolve como os dados são coletados e transportados — está mais para o sistema postal e as embalagens padronizadas do que para a agência de correios em si.
+- **"OTel é um backend ou uma plataforma de APM."** Não é. Ele não armazena, consulta, alerta nem visualiza; isso é papel do backend. O OTel cuida apenas de como os dados são coletados e transportados.
 - **"Integrar o SDK significa ter observabilidade."** Observabilidade é uma propriedade do sistema. Taxas de amostragem, quais campos de convenções semânticas você utiliza, se os rótulos de Resource estão completos, se a propagação de contexto não quebra e como o Collector é desenhado determinam se os dados permitem investigação aprofundada. A instrumentação é apenas o primeiro passo.
 - **"O Collector é obrigatório."** Não é; o SDK pode enviar OTLP direto para um backend. Porém, ambientes de produção geralmente adotam o Collector porque processamento centralizado, retentativas, limitação de taxa, tail sampling, isolamento de credenciais e roteamento para múltiplos backends vivem ali, evitando configurar credenciais em cada aplicação.
 - **"A instrumentação automática substitui totalmente a instrumentação manual."** Agentes cobrem frameworks padrão de HTTP, bancos de dados e RPC, mas a semântica de negócio — valor do pedido, canal, tenant, códigos de erro customizados — ainda precisa da API, e protocolos não padronizados exigem instrumentação manual.
@@ -114,7 +114,7 @@ A coleta também está se expandindo. Além de SDKs e agentes automáticos, a co
 
 ## Resumo
 
-OpenTelemetry é o padrão unificado para dados de observabilidade: a API/SDK cuida da instrumentação, o OTLP cuida do transporte, as convenções semânticas fornecem um vocabulário comum, o Collector realiza o processamento centralizado e o backend fica à sua escolha. Nascido da fusão entre OpenTracing e OpenCensus, seu valor central está em desacoplar a instrumentação de fornecedores e permitir que os três sinais fluam com contexto compartilhado e se conectem entre si. Seus limites também importam: ele não é uma plataforma, não substitui um backend e integrar um SDK, por si só, não entrega observabilidade.
+O OpenTelemetry unifica o lado da coleta de dados de observabilidade: a instrumentação usa API e SDK padronizados, os campos seguem as convenções semânticas, o transporte usa OTLP, o processamento centralizado fica no Collector e o backend pode ser trocado conforme a necessidade. Nascido da fusão entre OpenTracing e OpenCensus, ele resolve principalmente o aprisionamento a fornecedores e a fragmentação entre os três sinais. Ainda assim, não é uma plataforma de armazenamento nem de consulta: depois de conectar a instrumentação, amostragem, governança de campos e capacidade de consulta continuam sendo responsabilidade do time.
 
 Os próximos artigos aprofundarão essa base: como a propagação de contexto realmente funciona, como escolher estratégias de amostragem, como estruturar logs e correlacioná-los com Traces e como operar o Collector em produção.
 

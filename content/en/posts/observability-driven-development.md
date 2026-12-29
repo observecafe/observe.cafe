@@ -49,13 +49,13 @@ ODD is not about building dashboards once something breaks. Dashboards added aft
 
 ODD is about front-loading: instrumentation is planned at design time as part of the feature, and code review asks "how will we verify this after release?" Fields are versioned with the code; dashboards and alerts are by-products of querying events that already exist, rather than empty views built first.
 
-In other words, you deliver not just the feature, but evidence that it works correctly in production.
+In other words, you ship not just the application code, but also the instrumentation needed to verify that it behaves as expected in production.
 
 ## ODD, TDD, and SLO: differences and connections
 
 All three emphasize "set the standard first, then check the feedback," but they sit at different points in delivery.
 
-TDD (test-driven development) follows red–green–refactor. It runs **before release** and answers "does the code match the spec I defined in advance?"—deterministic, fast, repeatable cases. ODD runs **in production** and answers "how does the system actually behave under real traffic and dependencies?"—unknowns, with feedback that arrives as events to query and interpret, not pass/fail assertions.
+TDD (test-driven development) follows red–green–refactor. It runs before release and answers "does the code match the spec I defined in advance?"—deterministic, fast, repeatable cases. ODD runs in production and answers "how does the system actually behave under real traffic and dependencies?"—unknowns, with feedback that arrives as events to query and interpret, not pass/fail assertions.
 
 | Dimension | TDD | ODD |
 |---|---|---|
@@ -69,7 +69,7 @@ The two share roots: both are small feedback loops that front-load verification�
 
 [SLOs](/posts/service-level-objectives/) are the third position: they set targets and a yardstick, not a verification step. ODD is the day-to-day way to meet an SLO—the SLO defines "success rate ≥ 99.9%," and ODD collects that rate and checks whether new code affected it. Without an SLO, ODD's questions drift; without ODD, the SLO lacks a stable data source.
 
-Chained together: TDD keeps code correct for known cases, deployment sends it out, ODD makes unknown behavior understandable, and the SLO uses the error budget to decide whether to halt a release. AI can write tests and instrumentation quickly, but what to assert, what to make visible, and where to set the reliability target remain human decisions.
+Across the delivery workflow, each piece covers a different stage: TDD guards known paths before release, deployment ships the change, ODD shows how the service actually behaves afterward, and the SLO uses the error budget to decide whether to pause releases. AI can help write tests and add instrumentation, but what to verify, which fields to collect, and where to set the target still need to be decided by humans.
 
 ## A concrete example
 
@@ -121,7 +121,7 @@ The engineer's role shifts. Hand-writing every line is no longer the core value;
 - reading evidence to judge whether an AI change improved the system or introduced risk;
 - setting boundaries and budgets for agents.
 
-Knowing how to ask good questions and design observability is scarcer than knowing a particular language. Instrumentation and semantic conventions become design artifacts on a par with interfaces and data structures.
+As less time goes into writing code by hand, knowing what questions to ask and designing clear fields and SLOs becomes more critical; instrumentation conventions become design work on par with interfaces and data structures.
 
 ## How to implement
 
@@ -143,7 +143,7 @@ Knowing how to ask good questions and design observability is scarcer than knowi
 
 ## Summary
 
-ODD moves the "question–instrument–verify–review" loop earlier into coding, making production behavior an input to development. It complements tests and supplies data for SLOs. In the AI era, code generation is faster and more non-deterministic while generated code remains weak at diagnosis, so observability becomes the feedback layer shared by humans and AI—verifying systems and constraining agents alike. You need to see clearly before automation and autonomy are safe.
+ODD moves the "question–instrument–verify–review" loop into development so real production data guides the next change. It complements testing and supplies the data behind SLOs. As AI increases code output and makes line-by-line human review harder to rely on alone, production telemetry becomes the shared basis for verifying changes and keeping agents within bounds. You need a clear view of the system before letting automation modify code on its own.
 
 Upcoming posts will cover context propagation and sampling, connecting structured logs to wide events, running the Collector in production, and governance of AI-agent observability.
 

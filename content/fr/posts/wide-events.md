@@ -30,7 +30,7 @@ Chaque ligne consigne un fait local : pour déboguer, il faut tout réassembler 
 
 Les métriques représentent l'extrême inverse. Pour rester économiques et rapides, elles sont pré-agrégées à l'écriture en valeurs numériques accompagnées de quelques étiquettes à faible cardinalité comme le service et le code de statut. Elles signalent que le taux d'échec augmente, mais ne permettent pas de découper par `user_id` ou `order_id` : la combinatoire de ces valeurs est quasi infinie et ferait exploser le nombre de séries temporelles si on les utilisait comme étiquettes.
 
-Les wide events comblent cet espace : ils n'éparpillent pas le contexte comme des journaux étroits, et ils n'effacent pas le détail par pré-agrégation comme les métriques.
+Les wide events occupent précisément cet entre-deux : ils n'éparpillent pas le contexte sur une douzaine de lignes comme des journaux étroits, et ils n'effacent pas le détail à l'écriture comme les métriques pré-agrégées.
 
 ## À quoi ressemble un wide event
 
@@ -129,19 +129,16 @@ Avec des wide events, le service de paiement n'émet plus une douzaine de lignes
 
 Ces mêmes événements permettent d'agréger directement le taux de succès et la latence p95, voire d'alimenter les SLO. Le gain est concret : l'information nécessaire à l'enquête est capturée dès la collecte, au lieu d'être ajoutée dans l'urgence pendant un incident.
 
-## Avantages et bénéfices
+## Les bénéfices en pratique
 
-Appliqués au quotidien en ingénierie, les wide events apportent plusieurs bénéfices majeurs :
+Dans les investigations quotidiennes comme dans l'exploitation de la plateforme, les wide events simplifient principalement quatre aspects :
 
-- **Les questions imprévues restent solvables.** Comme les événements bruts et les dimensions à haute cardinalité sont conservés, on peut croiser n'importe quelle combinaison de dimensions en plein incident sans instrumenter ni redéployer. C'est la différence de fond avec les métriques pré-agrégées.
-- **Le contexte est rassemblé, sans assemblage manuel.** Point d'entrée, appels en aval, durées, résultat et attributs métier cohabitent dans un même enregistrement, évitant de recaler une dizaine de journaux étroits par trace ID et horodatage ; les investigations sont plus courtes.
-- **Les trois signaux restent cohérents.** Métriques, journaux et traces dérivant des mêmes événements, on élimine le syndrome « les métriques disent A, les journaux disent B et aucune trace ne correspond » ; chronologies et statistiques concordent par construction.
-- **Des requêtes plus simples, des agrégations plus rapides.** L'information est condensée sur une ligne et les noms de champs servent directement de dimensions ; sur un stockage orienté colonnes, les `GROUP BY` et agrégations sont plus courts à écrire et plus rapides à exécuter.
-- **La corrélation est native.** `trace_id`, `span_id` et `request_id` sont de simples champs : les événements peuvent être agrégés indépendamment tout en donnant un accès direct à la Trace complète, sans couture entre événements et traçage.
-- **Un seul jeu de données, des coûts plus faciles à maîtriser.** On ne collecte plus et ne stocke plus le même fait en triple pour les métriques, les journaux et les traces, ce qui réduit les écritures et la rétention redondantes ; combiné à un échantillonnage par événement (conserver toutes les erreurs, échantillonner le trafic normal), le coût s'estime par unité de travail.
-- **Les SLO et l'analyse métier réutilisent la même source.** Taux de succès, latence et budgets d'erreur s'agrègent directement depuis les événements, sans rapport parallèle susceptible de diverger de la surveillance ; les mêmes données s'analysent aussi par canal, tenant ou version — une couche analytique sur les données système.
+- Enquêter sans redéployer en urgence. Les événements bruts et les dimensions à haute cardinalité étant présents dès la collecte, on peut découper les données selon n'importe quelle combinaison face à une panne imprévue.
+- Un contexte regroupé et des signaux cohérents. Point d'entrée, durées en aval, statut et attributs métier figurent dans le même enregistrement ; comme les métriques, les journaux et les traces dérivent des mêmes données, on évite les écarts entre une alerte sur métrique, les journaux et les traces.
+- Des requêtes et des parcours d'enquête plus courts. Sur un stockage orienté colonnes, on groupe directement par champ avec `GROUP BY`, sans extraire du texte par expressions régulières ni recaler une douzaine de journaux étroits à l'aide des horodatages ; pour voir la chaîne d'appels complète, il suffit de suivre `trace_id`.
+- Des coûts et des définitions plus faciles à maîtriser. Le même fait n'est pas stocké en triple dans des systèmes séparés pour les métriques, les journaux et les traces ; combiné à un échantillonnage par événement (conserver toutes les erreurs, échantillonner le trafic normal), le budget est plus prévisible, et le calcul des SLO comme l'analyse par canal s'appuient sur la même source.
 
-Ces bénéfices supposent une condition préalable : concevoir les champs avec soin et accompagner le tout de politiques d'échantillonnage et de rétention adaptées. Les wide events réduisent la complexité des requêtes et de la corrélation ; ils ne réduisent pas automatiquement le coût de collecte — c'est le sujet de la mise en œuvre ci-dessous.
+Ces bénéfices supposent toutefois que les champs soient pensés à l'avance et que les politiques d'échantillonnage et de rétention suivent. Les wide events réduisent la complexité des requêtes et de la corrélation, pas automatiquement les coûts de collecte et de stockage — la section suivante détaille comment les garder sous contrôle.
 
 ## Comment le mettre en œuvre
 
@@ -168,7 +165,7 @@ Ces bénéfices supposent une condition préalable : concevoir les champs avec s
 
 ## En résumé
 
-Les wide events rassemblent le contexte d'investigation d'une unité de travail dans un enregistrement structuré à haute cardinalité, conservent les données brutes et reportent l'agrégation au moment de la requête, permettant de recouper n'importe quelle combinaison de dimensions ; métriques, journaux et traces peuvent tous dériver de ce même jeu de données. Héritiers des lignes de journaux canoniques, ils disposent aujourd'hui d'un support standardisé avec OpenTelemetry, mais la conception des champs, l'échantillonnage et la maîtrise des coûts restent un vrai travail d'ingénierie. La largeur n'est pas une fin en soi : l'objectif est de pouvoir poser n'importe quelle question après coup.
+Les wide events rassemblent le contexte d'une unité de travail dans un enregistrement structuré à haute cardinalité, conservent les données brutes et reportent l'agrégation au moment de la requête ; métriques, journaux et traces peuvent tous dériver de ce même jeu de données. Issus des lignes de journaux canoniques, ils disposent aujourd'hui d'un support standardisé avec OpenTelemetry, mais la conception des champs, l'échantillonnage et la maîtrise des coûts demandent toujours une vraie préparation : l'essentiel est de disposer de données suffisantes le jour où un problème survient.
 
 Les articles suivants prolongeront cette réflexion : fonctionnement de la propagation de contexte et de la corrélation de traces, choix des stratégies d'échantillonnage, structuration des journaux et articulation avec les wide events, et exploitation du Collector en production.
 

@@ -48,7 +48,7 @@ User-space loader (bytecode)
 ```
 
 - **Hooks**: eBPF programs do not run in a background loop; they are event-driven. Common hooks include kernel function entry/exit (`kprobe`/`kretprobe`), stable kernel tracepoints (`tracepoint`), user-space function probes (`uprobe`), network sockets and data paths (`socket`, `tc`, `XDP`), and timer-driven performance events (`perf_event`).
-- **Verifier**: This is what makes running custom code inside a production kernel viable. Before loading a program, the in-kernel verifier statically checks every execution path to ensure there are no out-of-bounds memory accesses, no uninitialized registers, and that every loop has a bounded count and terminates. Anything unsafe is rejected outright rather than risking a host crash.
+- **Verifier**: This is the prerequisite for running eBPF programs safely inside a production kernel. Before loading a program, the in-kernel verifier statically checks every execution path to ensure there are no out-of-bounds memory accesses, no uninitialized registers, and that every loop has a bounded count and terminates. Anything unsafe is rejected outright rather than risking a host crash.
 - **JIT compilation**: Bytecode that passes verification is just-in-time compiled into native CPU instructions for the host architecture, running at near-native kernel speed.
 - **Maps and Ring Buffer**: After aggregating counters or extracting event payloads in kernel space, the program passes data to a user-space agent through key-value Maps or a Ring Buffer. Aggregating counts and histograms directly inside the kernel sharply reduces the volume of data copied across the kernel-user boundary.
 
@@ -58,12 +58,12 @@ Early eBPF workflows required kernel headers on every target host to compile pro
 
 Application instrumentation tells you what the code itself reports. Yet many production incidents live in the seams outside application code: packet drops in the kernel network stack, CPU starvation caused by a noisy neighbor container, intermittent DNS resolution timeouts, threads stalled on file descriptors or locks, or a third-party gateway and legacy service with no instrumentation at all.
 
-Sitting at the operating system layer, eBPF fills two specific gaps:
+Sitting at the operating system layer, eBPF helps fill two specific gaps:
 
-- **Horizontal coverage of blind spots**: As long as processes run on the same Linux host—regardless of language, source availability, or SDK integration—any traffic passing through system calls, network sockets, or CPU scheduling can be observed uniformly by a single host-level eBPF agent.
-- **Vertical drill-down across boundaries**: For the same incident, you can move from application-level HTTP latency down into TCP retransmissions, kernel runqueue delays, disk I/O latency, and exact function call stacks, closing the gap between infrastructure monitoring and application performance visibility.
+- **Covering uninstrumented processes**: As long as processes run on the same Linux host—regardless of language, source availability, or SDK integration—any traffic passing through system calls, network sockets, or CPU scheduling can be observed by a host-level eBPF agent.
+- **Correlating application latency with kernel behavior**: For the same incident, you can move from application-level HTTP latency down into TCP retransmissions, kernel runqueue delays, disk I/O latency, and exact function call stacks, connecting infrastructure metrics directly to application latency.
 
-In practice, observability teams rely on eBPF across three main areas.
+In day-to-day observability work, eBPF is mainly used for three things.
 
 ## Zero-code instrumentation: golden signals, protocol parsing, and baseline tracing
 
@@ -81,7 +81,7 @@ Still, this approach has natural boundaries. It sees what enters and leaves at p
 
 ## Continuous profiling and kernel-level drill-down
 
-If zero-code metrics solve "seeing your services first," continuous profiling and kernel-level drill-down solve "why it is slow and which exact function is responsible."
+Zero-code metrics let you see service traffic and latency first; when you need to find out why a service is slow and which function is responsible, continuous profiling and kernel-level inspection step in.
 
 Traditional profiling often means SSHing into a host to capture a one-off sample or enabling a language-specific profiler that carries high overhead and only sees a single runtime's user-space stack. An eBPF-based continuous profiler uses kernel `perf_event` timers to sample at a fixed frequency (for example, 19 Hz or 99 Hz), recording both kernel and user-space call stacks currently running on CPU into an eBPF Map, aggregating them, and exporting periodically.
 
@@ -119,7 +119,7 @@ Even so, eBPF does not replace application SDKs or [wide events](/posts/wide-eve
 | Context propagation | Relies on protocol parsing and runtime heuristics; fragile in complex async flows | Explicit propagation inside the app; high accuracy |
 | Best fit | Rapidly closing blind spots, low-level performance and infrastructure drill-down | Deep business debugging, SLO measurement, tailored observability |
 
-One line sums up the split: **eBPF lights up the foundation and blind spots; SDKs and wide events explain business semantics.** Mature setups typically layer both: core first-party services emit structured wide events and precise [SLO](/posts/service-level-objectives/) metrics via OTel SDKs, while a cluster-wide eBPF layer covers uninstrumented legacy services, gateways, and database proxies and provides always-on profiling and network telemetry.
+The division of labor is straightforward: eBPF fills in low-level signals and uninstrumented services, while SDKs and wide events record business semantics. Production setups often run both layers together: core first-party services emit structured wide events and precise [SLO](/posts/service-level-objectives/) metrics via OTel SDKs, while a cluster-wide eBPF layer covers uninstrumented legacy services, gateways, and database proxies and keeps continuous profiling and network metrics running.
 
 ## A concrete example
 
@@ -133,7 +133,7 @@ One afternoon, payment API p95 latency jumps from 180ms to 600ms, firing an SLO 
 4. Pulling the eBPF continuous profiling flame graph for the same window shows the proxy process burning heavy CPU inside OpenSSL TLS handshake functions, while kernel scheduling metrics show the container repeatedly hitting CPU throttling.
 5. Correlating the flame graph with proxy connection metrics exposes the cause: a recent certificate rotation misconfiguration broke keep-alive connection pooling, forcing a full TLS handshake on every request, saturating the proxy container's CPU quota, and slowing down every channel behind it.
 
-Wide events and traces narrowed the problem to the downstream proxy hop; eBPF protocol metrics, scheduling latency, and always-on flame graphs opened that uninstrumented black box and pointed straight to TLS handshakes and CPU throttling. With both layers connected, the root cause was isolated in one pass without modifying proxy code or guessing.
+Wide events and traces narrowed the problem to the downstream proxy hop, and eBPF protocol metrics, scheduling latency, and flame graphs supplied the missing data inside the proxy, pointing directly to TLS handshakes and CPU throttling. The root cause was isolated in one pass without modifying proxy code or guessing.
 
 ## How to implement
 
@@ -162,7 +162,7 @@ If you are introducing eBPF observability in production, a practical rollout loo
 
 ## Summary
 
-eBPF turns the previously closed Linux kernel into a safely programmable observation layer. Through hooks, the verifier, JIT compilation, and Maps, engineers can inspect network stacks, system calls, application protocols, and cross-language flame graphs without modifying kernel or application code. In observability, its real value is not replacing SDKs or wide events, but covering polyglot and black-box blind spots, making continuous profiling safe to run all the time, and bridging the last mile from application metrics down to kernel behavior. Let eBPF cover the foundation, let application instrumentation carry business semantics, and unify both through OpenTelemetry into a single pipeline.
+eBPF lets engineers observe network stacks, system calls, application protocols, and cross-language flame graphs at the kernel layer without modifying kernel source or application code. In observability, it does not replace SDKs or wide events; it is best suited for covering polyglot and black-box blind spots, running low-overhead continuous profiling in production, and tracing application latency down into kernel behavior. Leave baseline coverage to eBPF and business fields to application instrumentation, then feed both through OpenTelemetry into a single pipeline for a complete investigation path.
 
 ## Further reading
 

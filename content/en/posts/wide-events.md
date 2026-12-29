@@ -30,7 +30,7 @@ Each line records one local fact, so during debugging you have to stitch them ba
 
 Metrics are the opposite extreme. To stay cheap and fast, metrics are pre-aggregated at write time into numbers plus a few low-cardinality labels such as service and status code. They can tell you the failure rate is rising, but they cannot drill down by dimensions like `user_id` or `order_id`—the combinations of those values are nearly infinite and would explode the time series if used as labels.
 
-Wide events fill that gap: they don't scatter context like narrow logs, and they don't aggregate the detail away in advance like metrics.
+Wide events cover the middle ground: they don't scatter context across a dozen narrow log lines, and they don't aggregate away the detail at write time like metrics.
 
 ## What a wide event looks like
 
@@ -129,19 +129,16 @@ With wide events, the payment service no longer emits a dozen scattered log line
 
 The same events can directly aggregate success rate and p95 latency, and even serve as the data source for SLOs. The saving is straightforward: the information an investigation needs is carried at collection time, instead of being added under incident pressure.
 
-## Advantages and benefits
+## Practical benefits
 
-When wide events are put to work in day-to-day engineering, the main payoffs are:
+In day-to-day debugging and platform maintenance, wide events help in four main ways:
 
-- **Questions you didn't anticipate are still answerable**. Raw events and high-cardinality dimensions are retained, so you can slice by any dimension combination during an incident without adding instrumentation or redeploying. This is the fundamental difference from pre-aggregated metrics.
-- **Context in one place, no stitching**. Entry point, downstream calls, durations, outcome, and business attributes live in one record, removing manual alignment across a dozen narrow logs via trace ID and timestamp; investigations are shorter.
-- **The three signals stay aligned**. Metrics, logs, and traces derive from the same events, so there is no "metrics say A, logs say B, and no trace matches the request"; timelines and statistics are consistent by construction.
-- **Simpler queries, faster aggregation**. Information is dense in one line, and field names are the query dimensions; on a column store, GROUP BY and aggregation are shorter to write and run faster.
-- **Correlation comes built in**. `trace_id`, `span_id`, and `request_id` are ordinary fields: events can be counted independently and still jump straight to the full Trace, with no seam between events and tracing.
-- **One dataset, easier cost control**. You don't collect and store the same fact separately for metrics, logs, and traces, cutting duplicate writes and retention; combined with per-event sampling (keep all errors, sample normal traffic), cost can be estimated per unit of work.
-- **SLO and business analysis reuse the same data**. Success rate, latency, and error budgets aggregate directly from events, avoiding a separate report whose numbers may disagree with monitoring; the same data can also be analyzed by channel, tenant, or version—a BI layer over system data.
+- Debug without emergency redeployments. Raw events and high-cardinality dimensions are already recorded up front, so when an unexpected failure hits, you can slice by any combination of fields right away.
+- Context stays together and signals agree. Entry point, downstream durations, status, and business attributes live in one record, and metrics, logs, and traces derive from the same data—avoiding situations where metrics fire an alert that logs and traces don't match.
+- Shorter queries and trace jumps. On a column store you `GROUP BY` fields directly instead of parsing text with regex or manually stitching a dozen narrow logs by timestamp; when you need the call chain, jump straight over by `trace_id`.
+- Simpler cost control and consistent definitions. The same request facts aren't stored three separate times across metrics, logs, and tracing systems. Paired with per-event sampling (keeping all errors and sampling normal traffic), spending is easier to predict, and SLO tracking and channel analysis can run on the same dataset.
 
-These benefits come with a precondition: fields must be designed well and sampling and retention policies must keep up. Wide events reduce the complexity of querying and correlation; they don't automatically reduce collection cost—that is the implementation topic below.
+These benefits have prerequisites: fields need to be designed up front, and sampling and retention policies have to keep pace. Wide events lower the complexity of querying and correlation; they don't automatically make collection and storage cheaper—the implementation section below covers how to keep costs under control.
 
 ## How to implement
 
@@ -168,7 +165,7 @@ These benefits come with a precondition: fields must be designed well and sampli
 
 ## Summary
 
-Wide events gather the investigation context of one unit of work into a high-cardinality structured record, retaining raw data and deferring aggregation to query time, which enables drill-down across any dimension combination; metrics, logs, and traces can all derive from that same dataset. They grew out of canonical log lines and now have a standard carrier in OpenTelemetry, but field design, sampling, and cost governance remain real engineering work. Width is not the goal; being able to ask any question afterward is.
+Wide events gather the context of one unit of work into a high-cardinality structured record, retaining raw data and deferring aggregation to query time so metrics, logs, and traces can all derive from the same dataset. They originated as canonical log lines and now have standard carriers in OpenTelemetry, though field design, sampling, and cost control still require careful planning—what matters is having enough data on hand to investigate when something goes wrong.
 
 Follow-up posts will build on this line: how context propagation and trace correlation actually work, how to choose sampling strategies, how to structure logs and connect them to wide events, and how to run the Collector in production.
 

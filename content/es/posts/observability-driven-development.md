@@ -49,13 +49,13 @@ ODD no trata de montar paneles una vez que algo se rompe. Los paneles añadidos 
 
 ODD trata de adelantarse: la instrumentación se planifica en el diseño como parte de la funcionalidad y la revisión de código pregunta "¿cómo vamos a verificar esto en producción?". Los campos se versionan con el código; los paneles y las alertas son subproductos de consultar eventos que ya existen, no vistas vacías construidas de antemano.
 
-En otras palabras: no entregas solo la funcionalidad, sino también la evidencia de que funciona correctamente en producción.
+En otras palabras: al desplegar no solo entregas el código de negocio, sino también la instrumentación necesaria para comprobar si se comporta bien en producción.
 
 ## ODD, TDD y SLO: diferencias y conexiones
 
 Los tres ponen énfasis en "definir primero el criterio y comprobar después el feedback", pero actúan en momentos distintos de la entrega.
 
-TDD (desarrollo guiado por pruebas) sigue el ciclo rojo–verde–refactor. Se ejecuta **antes del despliegue** y responde "¿cumple el código la especificación que definí de antemano?" mediante casos deterministas, rápidos y repetibles. ODD se ejecuta **en producción** y responde "¿cómo se comporta realmente el sistema bajo tráfico y dependencias reales?" frente a lo desconocido, con feedback que llega como eventos para consultar e interpretar, no como aserciones binarias de aprobado/suspenso.
+TDD (desarrollo guiado por pruebas) sigue el ciclo rojo–verde–refactor. Se ejecuta antes del despliegue y responde "¿cumple el código la especificación que definí de antemano?" mediante casos deterministas, rápidos y repetibles. ODD se ejecuta en producción y responde "¿cómo se comporta realmente el sistema bajo tráfico y dependencias reales?" frente a lo desconocido, con feedback que llega como eventos para consultar e interpretar, no como aserciones binarias de aprobado/suspenso.
 
 | Dimensión | TDD | ODD |
 |---|---|---|
@@ -69,7 +69,7 @@ Comparten raíz: ambos son bucles cortos de feedback que adelantan la verificaci
 
 Los [SLOs](/es/posts/service-level-objectives/) ocupan la tercera posición: fijan objetivos y una vara de medir, no un paso de verificación. ODD es la práctica cotidiana para cumplir un SLO: el SLO define "tasa de éxito ≥ 99,9%", y ODD recoge esa tasa y comprueba si el código nuevo la afectó. Sin un SLO, las preguntas de ODD pierden el norte; sin ODD, el SLO carece de una fuente de datos estable.
 
-Encadenados: TDD mantiene el código correcto en los casos conocidos, el despliegue lo pone en marcha, ODD hace comprensible el comportamiento imprevisto y el SLO usa el presupuesto de errores para decidir si frenar un lanzamiento. La IA puede escribir tests e instrumentación con rapidez, pero qué comprobar, qué hacer visible y dónde fijar el objetivo de fiabilidad siguen siendo decisiones humanas.
+Vistos dentro del proceso de entrega, cada uno cubre una etapa: TDD protege los caminos conocidos antes de desplegar, el despliegue pone el cambio en marcha, ODD ayuda al equipo a ver cómo se comporta realmente en producción y el SLO utiliza el presupuesto de errores para decidir si pausar los lanzamientos. La IA puede ayudar a escribir pruebas y añadir instrumentación, pero qué verificar, qué campos recoger y cuán alto fijar el objetivo siguen siendo decisiones humanas.
 
 ## Un ejemplo concreto
 
@@ -121,7 +121,7 @@ El papel del ingeniero se desplaza. Escribir a mano cada línea deja de ser el v
 - leer evidencia para juzgar si un cambio de la IA mejoró el sistema o introdujo riesgo;
 - fijar límites y presupuestos para los agentes.
 
-Saber formular buenas preguntas y diseñar observabilidad es más escaso que dominar un lenguaje concreto. La instrumentación y las convenciones semánticas pasan a ser artefactos de diseño al mismo nivel que las interfaces y las estructuras de datos.
+A medida que se dedica menos tiempo a escribir código a mano, saber formular buenas preguntas y diseñar bien los campos y los SLOs gana peso; las convenciones de instrumentación pasan a ser un trabajo de diseño tan relevante como las interfaces y las estructuras de datos.
 
 ## Cómo implementarlo
 
@@ -143,7 +143,7 @@ Saber formular buenas preguntas y diseñar observabilidad es más escaso que dom
 
 ## En resumen
 
-ODD adelanta el ciclo "pregunta–instrumentación–verificación–revisión" al momento de programar, haciendo del comportamiento en producción una entrada del desarrollo. Complementa a las pruebas y suministra datos para los SLOs. En la era de la IA, la generación de código es más rápida y menos determinista mientras el código generado sigue siendo débil en diagnóstico, así que la observabilidad se convierte en la capa de feedback compartida entre humanos e IA, tanto para verificar sistemas como para acotar a los agentes. Primero hace falta ver con claridad para que la automatización y la autonomía sean seguras.
+ODD adelanta el ciclo "pregunta–instrumentación–verificación–revisión" a la fase de desarrollo para que los datos reales de producción guíen los cambios posteriores. Complementa a las pruebas y sirve de base de datos para los SLOs. Con la IA el código se produce más rápido y resulta más difícil revisarlo todo línea por línea, de modo que la telemetría de producción se convierte en la referencia común para validar cambios y acotar el comportamiento de los agentes. Primero hace falta ver con claridad qué ocurre en el sistema antes de automatizar cambios de código.
 
 En próximos artículos abordaremos propagación de contexto y muestreo, cómo conectar logs estructurados con wide events, cómo operar el Collector en producción y el gobierno de la observabilidad para agentes de IA.
 

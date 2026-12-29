@@ -48,7 +48,7 @@ Chargeur en espace utilisateur (bytecode)
 ```
 
 - **Points d'accroche (*hooks*)** : les programmes eBPF ne tournent pas dans une boucle d'arrière-plan ; ils sont déclenchés par des événements. Les hooks les plus courants incluent l'entrée et la sortie de fonctions noyau (`kprobe`/`kretprobe`), les points de trace stables du noyau (`tracepoint`), les sondes sur fonctions de l'espace utilisateur (`uprobe`), les sockets et chemins de données réseau (`socket`, `tc`, `XDP`), ainsi que les événements de performance cadencés par minuterie (`perf_event`).
-- **Vérificateur (*verifier*)** : c'est ce qui rend viable l'exécution de code personnalisé dans un noyau de production. Avant de charger un programme, le vérificateur du noyau analyse statiquement chaque chemin d'exécution pour garantir l'absence d'accès mémoire hors bornes, l'absence de registres non initialisés et la terminaison bornée de chaque boucle. Tout programme non sûr est rejeté d'emblée plutôt que de risquer un plantage de l'hôte.
+- **Vérificateur (*verifier*)** : c'est la condition qui permet à eBPF de s'exécuter en sécurité dans un noyau de production. Avant de charger un programme, le vérificateur du noyau analyse statiquement chaque chemin d'exécution pour garantir l'absence d'accès mémoire hors bornes, l'absence de registres non initialisés et la terminaison bornée de chaque boucle. Tout programme non sûr est rejeté d'emblée plutôt que de risquer un plantage de l'hôte.
 - **Compilation JIT** : le bytecode validé est compilé à la volée en instructions CPU natives pour l'architecture de la machine, et s'exécute à une vitesse proche du code noyau natif.
 - **Maps et Ring Buffer** : après avoir agrégé des compteurs ou extrait les champs utiles d'un événement dans l'espace noyau, le programme transmet les données à un agent en espace utilisateur via des *Maps* clé-valeur ou un *Ring Buffer*. Agréger compteurs et histogrammes directement dans le noyau réduit fortement le volume de données copiées entre l'espace noyau et l'espace utilisateur.
 
@@ -58,12 +58,12 @@ Les premiers workflows eBPF nécessitaient la présence des en-têtes noyau sur 
 
 L'instrumentation applicative vous dit ce que le code choisit de signaler. Pourtant, de nombreux incidents de production se nichent dans les interstices hors du code applicatif : pertes de paquets dans la pile réseau du noyau, famine CPU causée par un conteneur voisin trop gourmand, dépassements de délai DNS intermittents, threads bloqués sur des descripteurs de fichiers ou des verrous, ou encore passerelle tierce et service historique dépourvus de toute instrumentation.
 
-Placé au niveau du système d'exploitation, eBPF comble deux lacunes précises :
+Placé au niveau du système d'exploitation, eBPF permet de combler deux lacunes précises :
 
-- **Couverture horizontale des angles morts** : tant que les processus tournent sur le même hôte Linux — quels que soient le langage, la disponibilité du code source ou l'intégration d'un SDK — tout trafic passant par des appels système, des sockets réseau ou l'ordonnancement CPU peut être observé de manière homogène par un seul agent eBPF par hôte.
-- **Descente verticale à travers les couches** : pour un même incident, on peut passer d'une latence HTTP applicative aux retransmissions TCP, aux délais en file d'ordonnancement du noyau, à la latence d'I/O disque et aux piles d'appels exactes des fonctions, comblant le fossé entre surveillance d'infrastructure et visibilité applicative.
+- **Couvrir les processus sans instrumentation** : tant que les processus tournent sur le même hôte Linux — quels que soient le langage, la disponibilité du code source ou l'intégration d'un SDK — tout ce qui passe par les appels système, les sockets réseau ou l'ordonnancement CPU peut être observé par l'agent eBPF de cet hôte.
+- **Relier latence applicative et comportement du noyau** : pour un même incident, on peut partir d'une latence HTTP applicative et descendre vers les retransmissions TCP, l'attente en file d'ordonnancement du noyau, la latence d'I/O disque et les piles d'appels exactes, en reliant métriques d'infrastructure et latence applicative.
 
-En pratique, les équipes d'observabilité s'appuient sur eBPF dans trois grands domaines.
+Dans la pratique quotidienne, eBPF sert principalement à trois choses en observabilité.
 
 ## Instrumentation sans code : signaux dorés, analyse de protocoles et traçage de base
 
@@ -81,7 +81,7 @@ Cette approche a toutefois des limites naturelles. Elle observe ce qui entre et 
 
 ## Profilage continu et analyse au niveau du noyau
 
-Si les métriques sans code répondent à « voir d'abord ses services », le profilage continu et l'analyse au niveau du noyau répondent à « pourquoi est-ce lent et quelle fonction précise est en cause ».
+Les métriques sans code permettent d'abord de voir les requêtes et la latence des services ; pour comprendre ensuite pourquoi un service est lent et quelle fonction précise est en cause, on s'appuie sur le profilage continu et le diagnostic au niveau du noyau.
 
 Le profilage traditionnel oblige souvent à se connecter en SSH sur une machine pour capturer un échantillon ponctuel, ou à activer un profileur spécifique au langage dont le surcoût est élevé et qui ne voit que la pile d'un seul runtime en espace utilisateur. Un profileur continu basé sur eBPF utilise les minuteries `perf_event` du noyau pour échantillonner à fréquence fixe (par exemple 19 Hz ou 99 Hz), enregistrer à la fois les piles d'appels noyau et espace utilisateur en cours d'exécution CPU dans une Map eBPF, les agréger puis les exporter périodiquement.
 
@@ -119,7 +119,7 @@ Pour autant, eBPF ne remplace ni les SDK applicatifs ni les [wide events](/fr/po
 | Propagation de contexte | Repose sur l'analyse protocolaire et des heuristiques runtime ; fragile en asynchrone complexe | Propagation explicite dans l'application ; haute précision |
 | Cas d'usage idéal | Lever rapidement les angles morts, diagnostic bas niveau et infrastructure | Débogage métier approfondi, mesure de SLO, observabilité sur mesure |
 
-Une phrase résume le partage : **eBPF éclaire les fondations et les angles morts ; les SDK et les wide events expliquent la sémantique métier.** Les architectures matures superposent généralement les deux : les services métier critiques émettent des wide events structurés et des métriques de [SLO](/fr/posts/service-level-objectives/) précises via les SDK OTel, tandis qu'une couche eBPF à l'échelle du cluster couvre les services historiques non instrumentés, les passerelles et les proxys de base de données, tout en fournissant profilage continu et télémétrie réseau en permanence.
+La répartition des rôles est simple : eBPF complète les signaux bas niveau et couvre les services non instrumentés, tandis que les SDK et les wide events enregistrent la sémantique métier. En production, les deux couches fonctionnent souvent ensemble : les services métier critiques émettent des wide events structurés et des métriques de [SLO](/fr/posts/service-level-objectives/) précises via les SDK OTel, pendant qu'une couche eBPF déployée sur le cluster couvre les anciens services non instrumentés, les passerelles et les proxys de base de données, tout en maintenant en continu le profilage et les métriques réseau.
 
 ## Un exemple concret
 
@@ -133,7 +133,7 @@ Un après-midi, la latence p95 de l'API de paiement bondit de 180 ms à 600 ms, 
 4. Le flame graph du profilage continu eBPF sur la même fenêtre montre le processus du proxy consommant beaucoup de CPU dans les fonctions de handshake TLS d'OpenSSL, tandis que les métriques d'ordonnancement noyau indiquent que le conteneur subit un bridage CPU répété.
 5. En croisant le flame graph avec les métriques de connexions du proxy, la cause apparaît : une erreur de configuration lors d'une rotation récente de certificats a cassé la réutilisation des connexions *keep-alive*, forçant un handshake TLS complet à chaque requête, saturant le quota CPU du conteneur proxy et ralentissant tous les canaux derrière lui.
 
-Les wide events et les traces ont resserré l'enquête sur le saut vers le proxy ; les métriques protocolaires eBPF, la latence d'ordonnancement et les flame graphs continus ont ouvert cette boîte noire non instrumentée et pointé directement vers les handshakes TLS et le bridage CPU. Avec les deux couches reliées, la cause racine a été isolée en une seule passe, sans modifier le code du proxy ni deviner.
+Les wide events et les traces ont d'abord resserré l'enquête sur le saut vers le proxy ; les métriques protocolaires eBPF, la latence d'ordonnancement et les flame graphs ont ensuite comblé les données manquantes à l'intérieur du proxy, pointant directement vers les handshakes TLS et le bridage CPU. Sans modifier le code du proxy ni deviner, la cause racine a été identifiée en une seule passe.
 
 ## Comment le mettre en œuvre
 
@@ -162,7 +162,7 @@ Pour introduire l'observabilité eBPF en production, un déploiement pragmatique
 
 ## En résumé
 
-eBPF transforme le noyau Linux, autrefois fermé, en une couche d'observation programmable de manière sûre. Grâce aux hooks, au vérificateur, à la compilation JIT et aux Maps, les ingénieurs peuvent inspecter la pile réseau, les appels système, les protocoles applicatifs et les flame graphs multi-langages sans modifier ni le noyau ni le code applicatif. En observabilité, sa vraie valeur n'est pas de remplacer les SDK ou les wide events, mais de couvrir les angles morts polyglottes et boîtes noires, de rendre le profilage continu exploitable en permanence et de relier le dernier kilomètre entre métriques applicatives et comportement du noyau. Laissez eBPF couvrir les fondations, laissez l'instrumentation applicative porter la sémantique métier, et unifiez les deux dans un même pipeline avec OpenTelemetry.
+eBPF permet d'observer au niveau du noyau la pile réseau, les appels système, les protocoles applicatifs et les flame graphs multi-langages, sans modifier ni le code source du noyau ni le code applicatif. En observabilité, il ne remplace pas les SDK ni les wide events : il sert surtout à couvrir les composants polyglottes et boîtes noires, à maintenir un profilage à faible surcoût en production et à remonter d'une latence applicative jusqu'aux détails du noyau. La couverture bas niveau revient à eBPF, les champs métier à l'instrumentation applicative, et les deux flux rejoignent le même pipeline OpenTelemetry pour former une chaîne d'investigation complète.
 
 ## Pour aller plus loin
 

@@ -49,13 +49,13 @@ L'ODD ne consiste pas à construire des tableaux de bord une fois qu'un problèm
 
 L'ODD mise sur l'anticipation : l'instrumentation est pensée dès la conception comme partie intégrante de la fonctionnalité, et la revue de code pose explicitement la question « comment vérifierons-nous ce changement en production ? ». Les champs évoluent au même rythme que le code ; tableaux de bord et alertes deviennent des sous-produits de requêtes sur des événements déjà disponibles, plutôt que des vues vides préparées à l'avance.
 
-Autrement dit, on ne livre pas seulement une fonctionnalité, mais aussi la preuve qu'elle fonctionne correctement en production.
+Autrement dit, on ne déploie pas seulement le code métier, mais aussi l'instrumentation qui permettra de vérifier qu'il se comporte comme prévu en production.
 
 ## ODD, TDD et SLO : différences et liens
 
 Ces trois pratiques insistent toutes sur « fixer le critère d'abord, vérifier le retour ensuite », mais elles interviennent à des moments différents de la livraison.
 
-Le TDD (*Test-Driven Development*, développement piloté par les tests) suit le cycle rouge–vert–refactorisation. Il agit **avant la mise en production** et répond à « le code respecte-t-il la spécification définie à l'avance ? » — des cas déterministes, rapides et reproductibles. L'ODD agit **en production** et répond à « comment le système se comporte-t-il réellement face au trafic et aux dépendances réels ? » — des inconnues, avec un retour qui prend la forme d'événements à interroger et interpréter, plutôt que d'assertions binaires réussite/échec.
+Le TDD (*Test-Driven Development*, développement piloté par les tests) suit le cycle rouge–vert–refactorisation. Il agit avant la mise en production et répond à « le code respecte-t-il la spécification définie à l'avance ? » — des cas déterministes, rapides et reproductibles. L'ODD agit en production et répond à « comment le système se comporte-t-il réellement face au trafic et aux dépendances réels ? » — des inconnues, avec un retour qui prend la forme d'événements à interroger et interpréter, plutôt que d'assertions binaires réussite/échec.
 
 | Dimension | TDD | ODD |
 |---|---|---|
@@ -69,7 +69,7 @@ Les deux partagent la même racine : ce sont deux boucles courtes de rétroactio
 
 Les [SLO](/fr/posts/service-level-objectives/) occupent la troisième place : ils fixent les objectifs et l'étalon de mesure, pas une étape de vérification. L'ODD est le moyen quotidien de tenir un SLO : le SLO définit « taux de succès ≥ 99,9 % », et l'ODD collecte ce taux et vérifie si le nouveau code l'a affecté. Sans SLO, les questions de l'ODD dérivent ; sans ODD, le SLO manque d'une source de données stable.
 
-Enchaînés ensemble : le TDD garantit la justesse du code sur les cas connus, le déploiement le met en service, l'ODD rend compréhensibles les comportements imprévus, et le SLO s'appuie sur le budget d'erreur pour décider s'il faut stopper une livraison. L'IA sait écrire rapidement des tests et de l'instrumentation, mais décider quoi vérifier, quoi rendre visible et où fixer l'objectif de fiabilité reste une responsabilité humaine.
+Dans le cycle de livraison, chaque étape joue un rôle précis : le TDD protège les chemins connus avant la mise en production, le déploiement livre les changements, l'ODD montre le comportement réel une fois en service, et le SLO s'appuie sur le budget d'erreur pour décider s'il faut suspendre les livraisons. L'IA peut aider à écrire des tests et à ajouter de l'instrumentation, mais décider quoi vérifier, quels champs collecter et quel niveau de fiabilité viser reste à la charge des humains.
 
 ## Un exemple concret
 
@@ -121,7 +121,7 @@ Le rôle de l'ingénieur évolue. Écrire chaque ligne à la main n'est plus la 
 - lire les preuves pour juger si une modification générée par IA a amélioré le système ou introduit un risque ;
 - fixer des garde-fous et des budgets aux agents.
 
-Savoir poser de bonnes questions et concevoir l'observabilité devient plus rare que maîtriser un langage donné. L'instrumentation et les conventions sémantiques deviennent des artefacts de conception au même titre que les interfaces et les structures de données.
+À mesure que l'on passe moins de temps à écrire du code à la main, savoir formuler les bonnes questions et concevoir clairement les champs et les SLO devient plus déterminant ; les conventions d'instrumentation font désormais partie du travail de conception au même titre que les interfaces et les structures de données.
 
 ## Comment la mettre en œuvre
 
@@ -143,7 +143,7 @@ Savoir poser de bonnes questions et concevoir l'observabilité devient plus rare
 
 ## En résumé
 
-L'ODD fait remonter la boucle « question–instrumentation–vérification–revue » au moment du codage, transformant le comportement en production en donnée d'entrée du développement. Elle complète les tests et alimente les SLO. À l'ère de l'IA, où la génération de code s'accélère et devient plus non déterministe alors que le code généré reste faible sur le diagnostic, l'observabilité devient la couche de rétroaction commune aux humains et aux agents — à la fois pour vérifier les systèmes et pour encadrer les agents. Il faut voir clair avant que l'automatisation et l'autonomie ne deviennent sûres.
+L'ODD fait remonter la boucle « question–instrumentation–vérification–revue » dès la phase de développement, afin que les données réelles de production guident les changements suivants. Elle complète les tests et fournit une base de données fiable aux SLO. Avec l'IA, le code est produit plus vite et devient plus difficile à relire ligne par ligne ; la télémétrie de production devient alors le repère commun pour vérifier les modifications et encadrer les agents. Il faut d'abord voir clairement comment le système se comporte avant d'automatiser les changements de code.
 
 Les prochains articles porteront sur la propagation de contexte et l'échantillonnage, le lien entre journaux structurés et wide events, l'exploitation du Collector en production et la gouvernance de l'observabilité des agents IA.
 

@@ -73,7 +73,7 @@ No había ningún panel preconstruido ni fue necesario añadir nueva instrumenta
 
 ## En resumen
 
-La observabilidad proviene de la teoría de control: inferir el estado interno a partir de las salidas externas. En software distribuido, significa descifrar problemas imprevistos a partir de señales de alta cardinalidad y muchas dimensiones. La monitorización vigila lo conocido; la observabilidad explora lo desconocido; ambas se complementan. Las métricas, los logs y las trazas son el punto de partida; poder segmentarlos libremente es lo que marca la diferencia.
+La observabilidad proviene de la teoría de control: inferir el estado interno a partir de las salidas externas. En software distribuido, significa diagnosticar problemas imprevistos a partir de señales de alta cardinalidad y muchas dimensiones. La monitorización cubre los problemas conocidos y la observabilidad investiga fallos que no se habían visto antes; ambas se complementan. Las métricas, los logs y las trazas son la base; lo importante es poder segmentar por cualquier dimensión.
 
 En próximos artículos veremos diseño de métricas, logging estructurado, trazas y propagación de contexto, instrumentación con OpenTelemetry, y SLOs y alertas.
 

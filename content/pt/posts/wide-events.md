@@ -30,7 +30,7 @@ Cada linha registra um fato local, então durante a depuração você precisa co
 
 Métricas estão no extremo oposto. Para continuarem baratas e rápidas, métricas são pré-agregadas no momento da escrita em números mais poucos rótulos de baixa cardinalidade, como serviço e código de status. Elas conseguem avisar que a taxa de falha está subindo, mas não permitem descer por dimensões como `user_id` ou `order_id` — as combinações desses valores são quase infinitas e fariam as séries temporais explodirem se usadas como rótulos.
 
-Os wide events preenchem exatamente essa lacuna: não espalham o contexto como logs estreitos e não descartam os detalhes na pré-agregação como métricas.
+Os wide events preenchem esse espaço intermediário: não espalham o contexto por uma dúzia de linhas como logs estreitos, nem agregam e descartam os detalhes na escrita como métricas.
 
 ## Como é um wide event
 
@@ -129,19 +129,16 @@ Com wide events, o serviço de pagamentos deixa de emitir uma dúzia de linhas d
 
 Os mesmos eventos conseguem agregar diretamente taxa de sucesso e latência p95, servindo inclusive como fonte de dados para SLOs. O ganho é direto: a informação que uma investigação exige já viaja na coleta, em vez de ser adicionada sob a pressão de um incidente.
 
-## Vantagens e benefícios
+## O que muda na prática
 
-Quando wide events entram na rotina de engenharia, os principais retornos são:
+No dia a dia de investigação e manutenção da plataforma, os wide events simplificam quatro frentes principais:
 
-- **Perguntas não previstas continuam respondíveis**. Eventos brutos e dimensões de alta cardinalidade são preservados, permitindo recortar por qualquer combinação durante um incidente sem adicionar instrumentação nem fazer novo deploy. Essa é a diferença fundamental frente a métricas pré-agregadas.
-- **Contexto em um único lugar, sem costura manual**. Ponto de entrada, chamadas downstream, durações, resultado e atributos de negócio vivem no mesmo registro, eliminando o alinhamento manual de uma dúzia de logs estreitos por trace ID e timestamp; investigações ficam mais curtas.
-- **Os três sinais permanecem alinhados**. Métricas, logs e traces derivam dos mesmos eventos, evitando o cenário de "métricas dizem A, logs dizem B e nenhum trace bate com a requisição"; linhas do tempo e estatísticas são consistentes por construção.
-- **Consultas mais simples, agregações mais rápidas**. A informação fica condensada em uma linha, e os nomes dos campos são as próprias dimensões de consulta; em um armazenamento colunar, `GROUP BY` e agregações ficam mais curtos de escrever e mais rápidos de executar.
-- **Correlação já vem embutida**. `trace_id`, `span_id` e `request_id` são campos comuns: eventos podem ser contados de forma independente e ainda saltar direto para o Trace completo, sem costura entre eventos e tracing.
-- **Um conjunto de dados, controle de custo mais simples**. Você evita coletar e armazenar o mesmo fato separadamente para métricas, logs e traces, reduzindo escritas e retenções duplicadas; combinado com amostragem por evento (manter todos os erros, amostrar tráfego normal), o custo pode ser estimado por unidade de trabalho.
-- **SLOs e análises de negócio reutilizam os mesmos dados**. Taxa de sucesso, latência e orçamento de erros são agregados direto dos eventos, evitando um relatório paralelo cujos números divergem do monitoramento; os mesmos dados também podem ser analisados por canal, tenant ou versão — uma camada analítica sobre dados do sistema.
+- Investigar sem novo deploy. Os eventos brutos e as dimensões de alta cardinalidade já estão no registro desde o início, então falhas não previstas podem ser recortadas por qualquer combinação de dimensões na hora.
+- Contexto concentrado e os três sinais alinhados. Ponto de entrada, tempos downstream, status e atributos de negócio ficam no mesmo registro; métricas, logs e traces derivam dos mesmos dados, evitando o cenário em que a métrica dispara mas logs e traces não batem.
+- Consultas mais curtas e salto direto para o trace. Em um armazenamento colunar, basta fazer `GROUP BY` diretamente nos campos, sem extrair texto com regex nem alinhar uma dúzia de logs estreitos por timestamp; quando precisar ver a cadeia de chamadas, basta saltar pelo `trace_id`.
+- Custos e métricas mais previsíveis. O mesmo fato de uma requisição não precisa ser armazenado três vezes em sistemas separados de métricas, logs e traces; combinado com amostragem por evento (manter todos os erros e amostrar tráfego normal), fica mais fácil controlar a fatura, e cálculos de SLO e análises por canal passam a usar a mesma base de dados.
 
-Esses benefícios têm uma condição prévia: os campos precisam ser bem desenhados e as políticas de amostragem e retenção precisam acompanhar. Wide events reduzem a complexidade de consulta e correlação; eles não reduzem automaticamente o custo de coleta — esse é o ponto de implementação a seguir.
+Esses ganhos têm uma condição prévia: os campos precisam ser desenhados com antecedência e as políticas de amostragem e retenção precisam acompanhar. Wide events reduzem a complexidade de consulta e correlação, mas não baixam automaticamente o custo de coleta e armazenamento — a próxima seção mostra como controlar isso.
 
 ## Como implementar
 
@@ -168,7 +165,7 @@ Esses benefícios têm uma condição prévia: os campos precisam ser bem desenh
 
 ## Resumo
 
-Wide events reúnem o contexto investigativo de uma unidade de trabalho em um registro estruturado de alta cardinalidade, preservando dados brutos e adiando a agregação para o momento da consulta, o que viabiliza recortes em qualquer combinação de dimensões; métricas, logs e traces podem derivar desse mesmo conjunto de dados. Eles nasceram das linhas de log canônicas e hoje contam com um veículo padronizado no OpenTelemetry, mas design de campos, amostragem e governança de custos continuam sendo trabalho real de engenharia. Ser amplo não é o objetivo; poder fazer qualquer pergunta depois é.
+Wide events reúnem o contexto de uma unidade de trabalho em um registro estruturado de alta cardinalidade, preservando os dados brutos e adiando a agregação para o momento da consulta, de modo que métricas, logs e traces possam derivar do mesmo conjunto de dados. Eles surgiram a partir das linhas de log canônicas e hoje contam com um formato padronizado no OpenTelemetry, mas design de campos, amostragem e controle de custos ainda exigem planejamento cuidadoso — o essencial é ter dados suficientes à mão quando um problema acontecer.
 
 Os próximos artigos seguirão essa trilha: como funcionam na prática propagação de contexto e correlação de traces, como escolher estratégias de amostragem, como estruturar logs e conectá-los a wide events e como operar o Collector em produção.
 

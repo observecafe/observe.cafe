@@ -10,9 +10,9 @@ categories: [deep-dive]
 
 ## En une phrase
 
-Un SLO (*Service Level Objective*, objectif de niveau de service) est un **objectif de fiabilité mesurable assorti d'une fenêtre temporelle**, par exemple : « sur 30 jours glissants, au moins 99,9 % des requêtes réussissent et la latence p95 reste inférieure à 300 ms ».
+Un SLO (*Service Level Objective*, objectif de niveau de service) est un objectif de fiabilité mesurable assorti d'une fenêtre temporelle, par exemple : « sur 30 jours glissants, au moins 99,9 % des requêtes réussissent et la latence p95 reste inférieure à 300 ms ».
 
-Ce n'est ni un slogan ni une simple ligne rouge sur un tableau de bord. Il transforme la question « le service est-il suffisamment fiable ? » en un chiffre, et structure les décisions autour de ce chiffre. Un SLO mesure la qualité réellement perçue par les utilisateurs, pas le niveau de charge des machines.
+Son rôle est de traduire la stabilité d'un service en un chiffre clair, sur lequel s'appuient les alertes et les décisions de mise en production. Un SLO mesure la qualité réellement perçue par les utilisateurs, pas le niveau de charge des machines.
 
 ## Partir du problème des alertes
 
@@ -32,9 +32,7 @@ Ces trois sigles sont souvent employés comme synonymes, alors qu'ils forment tr
 - **SLO (*Service Level Objective*, objectif de niveau de service)** : la cible que le SLI doit atteindre sur une fenêtre temporelle donnée, par exemple « disponibilité ≥ 99,9 % sur 30 jours glissants ». C'est le seuil de réussite interne.
 - **SLA (*Service Level Agreement*, accord de niveau de service)** : un engagement formel, généralement contractuel, envers les clients, assorti de compensations (avoirs ou remboursements) en cas de non-respect. C'est l'engagement à conséquences.
 
-La relation est directe : on mesure avec les SLI, on fixe les objectifs internes avec les SLO, et l'on inscrit la promesse externe dans le SLA. Le SLO est généralement plus strict et plus précis que le SLA afin de conserver une marge de sécurité face à l'engagement externe. Un SLA à 99,95 % s'accompagne par exemple d'un SLO interne plus exigeant — gardez à l'esprit que plus le pourcentage est faible, plus l'objectif est souple.
-
-En résumé : le SLI est la règle graduée, le SLO est la note minimale attendue, et le SLA est le contrat signé avec les clients.
+La relation est claire : le SLI sert à mesurer, le SLO fixe l'objectif interne et le SLA formalise l'engagement contractuel externe. Le SLO interne est généralement plus strict que le SLA afin de conserver une marge de sécurité face à l'engagement externe. Par exemple, si le SLA signé avec les clients est de 99,9 %, le SLO interne peut être fixé à 99,95 % : les alertes internes se déclenchent ainsi bien avant d'approcher le seuil de rupture contractuelle.
 
 ## Choisir de bons SLI
 
@@ -47,13 +45,13 @@ Les meilleurs SLI partent du point de vue de l'utilisateur et prennent général
 - **Taux d'erreur** : part des requêtes en échec, qui est le pendant exact de la disponibilité.
 - **Débit** : tâches traitées correctement par unité de temps, courant pour les pipelines asynchrones.
 
-Deux principes aident à garder le cap. D'abord, rester sobre et ciblé : deux ou trois SLI suffisent pour un service critique ; en accumuler des dizaines revient à n'avoir aucune priorité. Ensuite, s'assurer que l'indicateur est mesurable et collecté automatiquement — un SLI calculé à la main survit rarement plus d'un trimestre.
+Deux points méritent attention lors du choix des SLI. D'abord, rester sobre et ciblé : deux ou trois SLI suffisent pour un service critique ; en accumuler des dizaines revient à n'avoir aucune priorité. Ensuite, s'assurer que l'indicateur est mesurable et collecté automatiquement — un SLI calculé à la main survit rarement plus d'un trimestre.
 
 Il faut également distinguer les deux contextes. Les services orientés requêtes s'articulent autour du taux de succès et de la latence. Les pipelines de données n'ont pas de « requête utilisateur » : on regarde alors la fraîcheur et le débit, par exemple « le délai entre la production d'un message et sa mise à disposition en requête reste inférieur à cinq minutes ».
 
 ## À quel niveau fixer l'objectif
 
-Le réflexe classique au début consiste à viser 99,99 %, voire 99,999 %. Or la fiabilité n'est pas une grandeur que l'on maximise isolément : c'est un équilibre entre satisfaction utilisateur et coût de maintenance.
+Le réflexe classique au début consiste à viser 99,99 %, voire 99,999 %. Or la fiabilité n'est pas un objectif à maximiser sans limite : il faut arbitrer entre satisfaction utilisateur et coût de maintenance.
 
 Commencez par ce que les utilisateurs et le métier peuvent tolérer. Les parcours de paiement, de connexion et de commande sont très sensibles aux pannes et justifient des cibles exigeantes ; les rapports internes et les traitements hors ligne tolèrent sans difficulté quelques ralentissements ou nouvelles tentatives et n'ont pas besoin de quatre neufs. Regardez aussi l'historique : si le service tourne depuis longtemps à 99,92 %, exiger 99,99 % du jour au lendemain conduit à un dépassement permanent qui fait perdre toute crédibilité à l'objectif. Une démarche réaliste consiste à fixer une cible légèrement supérieure au niveau actuel, puis à la resserrer progressivement plutôt que de brûler les étapes.
 
@@ -70,17 +68,15 @@ Convertir ces pourcentages en temps d'indisponibilité rend le compromis très c
 
 ## Les budgets d'erreur : là où les SLO prennent tout leur sens
 
-La notion complémentaire la plus précieuse est le **budget d'erreur** (*error budget*), dont le calcul est immédiat :
+La notion complémentaire la plus pratique est le budget d'erreur (*error budget*), dont le calcul est immédiat :
 
 ```text
 Budget d'erreur = 1 − SLO
 ```
 
-Pour un objectif de 99,9 %, le budget est de 0,1 % — soit environ 43 minutes d'indisponibilité (ou un volume équivalent de requêtes en échec) sur 30 jours. C'est la part d'imperfection que l'équipe est explicitement autorisée à consommer.
+Pour un objectif de 99,9 %, le budget est de 0,1 % — soit environ 43 minutes d'indisponibilité (ou un volume équivalent de requêtes en échec) sur 30 jours.
 
-Avec un budget d'erreur, la tension entre vitesse de livraison et fiabilité dispose d'un arbitre objectif. Tant que le budget est confortable, on peut livrer de nouvelles fonctionnalités et faire évoluer l'architecture sereinement ; dès qu'il approche de l'épuisement, on gèle les changements risqués et l'on concentre l'effort sur la stabilité. Plutôt que de débattre à l'intuition de l'opportunité d'une mise en production, l'équipe regarde le budget restant : quelle part de risque peut-on encore se permettre ?
-
-Le budget relie aussi le SLO aux données réelles. Ce n'est pas une estimation abstraite : il est calculé en continu à partir du SLI sur la fenêtre définie. Plus les requêtes échouent, plus le budget disponible diminue.
+Avec ce budget, décider s'il faut continuer à livrer de nouvelles fonctionnalités ne repose plus sur des débats sans fin : tant que le budget reste suffisant, on itère normalement et l'on mène les évolutions d'architecture ; dès qu'il approche de l'épuisement, on gèle les changements risqués pour corriger d'abord les problèmes de stabilité. Ce budget n'est pas non plus estimé au jugé : il est calculé directement à partir des valeurs mesurées du SLI sur la fenêtre choisie — plus les requêtes échouent, plus le solde baisse.
 
 ## Choisir la fenêtre temporelle
 
@@ -92,7 +88,7 @@ Les fenêtres glissantes dominent en pratique. Une fenêtre plus longue rend le 
 
 ## Du SLO aux alertes : le taux de consommation (burn rate)
 
-Beaucoup d'équipes définissent des SLO mais ne les utilisent jamais pour alerter, en continuant à s'appuyer sur des seuils CPU. C'est gaspiller l'intérêt du SLO. L'alerting piloté par les SLO surveille le **taux de consommation du budget d'erreur** (*burn rate*) :
+Beaucoup d'équipes définissent des SLO mais ne les utilisent jamais pour alerter, en continuant à s'appuyer sur des seuils CPU. C'est gaspiller l'intérêt du SLO. L'alerting piloté par les SLO surveille le taux de consommation du budget d'erreur (*burn rate*) :
 
 ```text
 taux de consommation (burn rate) = taux d'erreur réel / taux d'erreur autorisé par le SLO
@@ -100,7 +96,7 @@ taux de consommation (burn rate) = taux d'erreur réel / taux d'erreur autorisé
 
 Un burn rate de 1 signifie que le budget se consomme exactement au rythme prévu ; au-dessus de 1, il se consomme plus vite que prévu ; plus le chiffre est élevé, plus l'incident est urgent. Si le taux d'erreur autorisé est de 0,1 % et que le taux actuel atteint 1 %, le burn rate est de 10.
 
-Alerter directement sur « SLO dépassé » pose deux problèmes. Une fenêtre longue réagit trop tard au début d'un incident ; une fenêtre courte déclenche sur le bruit normal. L'approche éprouvée, popularisée par le *SRE Workbook*, est l'**alerting multi-fenêtres et multi-burn-rate** : on évalue une fenêtre longue pour confirmer la persistance et la gravité, couplée à une fenêtre courte pour que l'alerte se referme vite après rétablissement ; les deux doivent dépasser le seuil pour notifier.
+Alerter directement sur « SLO dépassé » pose deux problèmes. Une fenêtre longue réagit trop tard au début d'un incident ; une fenêtre courte déclenche sur le bruit normal. L'approche éprouvée, popularisée par le *SRE Workbook*, est l'alerting multi-fenêtres et multi-burn-rate : on évalue une fenêtre longue pour confirmer la persistance et la gravité, couplée à une fenêtre courte pour que l'alerte se referme vite après rétablissement ; les deux doivent dépasser le seuil pour notifier.
 
 Pour un SLO de 99,9 % sur 30 jours, les paramètres de départ classiques sont les suivants :
 
@@ -112,7 +108,7 @@ Pour un SLO de 99,9 % sur 30 jours, les paramètres de départ classiques sont l
 
 Un burn rate de 14,4× signifie qu'à ce rythme, environ 2 % du budget mensuel part en fumée en une heure : un incident sérieux est en cours et justifie de réveiller l'astreinte immédiatement. Le seuil 6× correspond à environ 5 % sur une fenêtre plus longue et reste urgent. La règle 1× sur trois jours détecte l'érosion lente : « à cette allure, le budget sera épuisé avant la fin de la fenêtre », ce qui mérite un ticket plutôt qu'un appel en pleine nuit. Ces paramètres s'ajustent bien sûr à votre fenêtre de SLO et au rythme de votre équipe.
 
-La nature des alertes change alors du tout au tout : il ne s'agit plus de « une ressource a dépassé un seuil », mais de « l'expérience utilisateur consomme trop vite le budget de fiabilité promis », et chaque alerte correspond à un impact réel.
+Les alertes déclenchées correspondent ainsi à un impact réel pour les utilisateurs, plutôt qu'à un pic ponctuel de CPU sur une machine.
 
 ## Un exemple concret
 
@@ -150,7 +146,7 @@ Lors de l'incident d'augmentation des échecs, la nouvelle version combinée à 
 
 ## En résumé
 
-Un SLO fait de la fiabilité un objectif mesurable et borné dans le temps : le SLI mesure l'expérience utilisateur, le SLO fixe le seuil de réussite, le budget d'erreur accorde une marge d'imperfection consommable, et les alertes sur burn rate ne notifient que lorsque l'impact utilisateur s'accumule réellement. Il ne remplace ni la surveillance ni le traçage : il organise ces signaux pour que livraisons, alertes et revues s'appuient sur les mêmes chiffres. Démarrer avec un ou deux services critiques, deux ou trois SLI et les données déjà issues de vos wide events et métriques est bien plus pragmatique que de concevoir d'emblée un dispositif SLO parfait pour toute l'entreprise.
+Un SLO fait de la fiabilité un objectif mesurable et assorti d'une fenêtre temporelle : le SLI mesure l'expérience utilisateur, le budget d'erreur encadre le rythme des livraisons, et le taux de consommation détermine quand réveiller l'astreinte. Il ne remplace ni la surveillance ni le traçage : il organise ces signaux pour que les alertes, les livraisons et les revues d'incident s'appuient sur les mêmes chiffres. Démarrer avec un ou deux services critiques et deux ou trois SLI en réutilisant directement les wide events et métriques déjà en place est bien plus pragmatique que de déployer d'emblée un dispositif SLO à l'échelle de toute l'entreprise.
 
 Les articles suivants aborderont la propagation de contexte et l'échantillonnage, la structuration des journaux reliés aux wide events et l'exploitation du Collector en production ; la politique de budget d'erreur et la configuration concrète des alertes multi-fenêtres pourront faire l'objet d'un approfondissement dédié.
 

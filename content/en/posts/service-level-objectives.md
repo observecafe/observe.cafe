@@ -10,9 +10,9 @@ categories: [deep-dive]
 
 ## In one sentence
 
-An SLO (Service Level Objective) is a **measurable reliability target with a time window**, for example "over a rolling 30 days, successful requests must be at least 99.9% and p95 latency below 300ms."
+An SLO (Service Level Objective) is a measurable reliability target with a time window, for example "over a rolling 30 days, successful requests must be at least 99.9% and p95 latency below 300ms."
 
-It is neither a slogan nor a red line on a dashboard. It turns "is the service reliable enough?" into a number, and makes decisions around that number. An SLO measures the quality users actually feel, not how busy the machines look.
+Its purpose is to turn "is the service reliable enough?" into a concrete number that guides both alerting and release decisions. An SLO measures the quality users actually feel, not how busy the machines look.
 
 ## Starting from the trouble with alerts
 
@@ -32,9 +32,7 @@ The three terms are often used interchangeably, but they are three layers:
 - **SLO (Service Level Objective)**: the target an SLI must meet within a time window, such as "availability ≥ 99.9% over a rolling 30 days." It is the internal pass mark.
 - **SLA (Service Level Agreement)**: a formal, usually contractual commitment to customers, with remedies such as credits or refunds when it is missed. It is the agreement with consequences.
 
-The relationship is: measure with SLIs, set internal targets with SLOs, and put the external commitment in an SLA. The SLO is usually stricter and more detailed than the SLA, leaving headroom for the external promise. An SLA of 99.95% might sit above an internal SLO of 99.9%–99.95%—note that the smaller the percentage, the looser the target.
-
-In short, the SLI is the ruler, the SLO is the pass mark, and the SLA is the contract with customers.
+The relationship is straightforward: SLIs measure performance, SLOs set internal targets, and SLAs state external contractual commitments. Internal SLOs are usually stricter than external SLAs to leave headroom before a contractual breach. For example, if the external SLA is 99.9%, the internal SLO might be set to 99.95%—so internal alerts fire well before you risk violating the contract.
 
 ## Choosing good SLIs
 
@@ -53,7 +51,7 @@ Distinguish the two settings. Request-driven services revolve around success rat
 
 ## How high should the target be
 
-The classic beginner move is to reach for 99.99% or even 99.999%. Reliability is not higher-is-better in isolation; it is a balance between user happiness and maintenance cost.
+The classic beginner move is to reach for 99.99% or even 99.999%. Reliability is not higher-is-better in isolation; it is a trade-off between user satisfaction and maintenance cost.
 
 Start from what users and the business can tolerate. Payment, login, and ordering paths are sensitive to failure and warrant tighter targets; internal reports and offline jobs can tolerate occasional slowness or retries and do not need four nines. Also look at history: if the service has long run at 99.92%, demanding 99.99% tomorrow means constant breach, and the target loses credibility. A realistic approach is to set a target slightly above the current level and tighten it over time rather than jumping in one step.
 
@@ -70,17 +68,15 @@ So 99.9% sounds like only 0.1% off perfect, but it budgets roughly 43 minutes of
 
 ## Error budgets: where SLOs really earn their keep
 
-The most valuable companion concept is the **error budget**, calculated simply:
+The most practical companion concept is the error budget, calculated simply:
 
 ```text
 Error budget = 1 − SLO
 ```
 
-For a 99.9% target, the budget is 0.1%—about 43 minutes of unavailability (or an equivalent volume of failed requests) over 30 days. This is the amount of imperfection the team is explicitly allowed to spend.
+For a 99.9% target, the budget is 0.1%—about 43 minutes of unavailability (or an equivalent volume of failed requests) over 30 days.
 
-With a budget, the tension between engineering speed and reliability gets an objective referee. When budget is ample, you can ship new features and change architecture freely; when it is nearly exhausted, freeze risky changes and prioritize stability. Instead of arguing about whether to ship, the team looks at the remaining budget: how much risk is still affordable.
-
-The budget also ties the SLO to real data. It is not a guess; it is computed from the SLI over the window. More failed requests mean less budget left.
+With a budget, deciding whether to keep shipping new features no longer comes down to an argument: when budget remains, you can iterate normally and make architectural changes; when it is running low, freeze risky changes and focus on stability fixes first. The budget is not a guess either—it is computed directly from the measured SLI over the window, so more failed requests naturally reduce what is left.
 
 ## Choosing the time window
 
@@ -92,7 +88,7 @@ Rolling windows are more common in practice. A longer window makes the SLO harde
 
 ## From SLO to alerts: burn rate
 
-Many teams define SLOs but never use them for alerts, falling back to CPU thresholds. That wastes the SLO. SLO-driven alerting watches the **error budget burn rate**:
+Many teams define SLOs but never use them for alerts, falling back to CPU thresholds. That wastes the SLO. SLO-driven alerting watches the error budget burn rate:
 
 ```text
 burn rate = actual error rate / error rate allowed by the SLO
@@ -100,7 +96,7 @@ burn rate = actual error rate / error rate allowed by the SLO
 
 A burn rate of 1 means the budget is being consumed exactly on plan; above 1 means faster than planned; the larger the number, the more urgent the incident. If the allowed error rate is 0.1% and the current rate is 1%, the burn rate is 10.
 
-Alerting directly on "SLO breached" has two problems. A long window reacts late at the start of an incident; a short window fires on normal noise. The mature approach, popularized in the SRE Workbook, is **multi-window, multi-burn-rate alerting**: evaluate a long window to confirm persistence and severity, and a short window so the alert clears quickly after recovery; both must cross the threshold to notify.
+Alerting directly on "SLO breached" has two problems. A long window reacts late at the start of an incident; a short window fires on normal noise. The mature approach, popularized in the SRE Workbook, is multi-window, multi-burn-rate alerting: evaluate a long window to confirm persistence and severity, and a short window so the alert clears quickly after recovery; both must cross the threshold to notify.
 
 For a 99.9% SLO over 30 days, typical starting parameters are:
 
@@ -112,7 +108,7 @@ For a 99.9% SLO over 30 days, typical starting parameters are:
 
 14.4× means that at this rate, roughly 2% of the monthly budget would be consumed within an hour—a serious incident in progress, worth paging immediately. 6× corresponds to about 5% over a longer window and is still urgent. The 1× rule over three days catches slow erosion: "at this trend the budget will run out," which merits a ticket rather than a middle-of-the-night page. Tune the numbers to your own SLO window and team rhythm.
 
-Alerts change character as a result: not "a resource crossed a threshold," but "user experience is burning through the reliability budget we promised," and every alert corresponds to real impact.
+Alerts then reflect real user impact rather than an occasional CPU spike on one machine.
 
 ## A concrete example
 
@@ -150,7 +146,7 @@ During the failure-rate incident, the new version plus a channel timeout pushed 
 
 ## Summary
 
-An SLO turns reliability into a measurable, time-bounded target: the SLI measures user experience, the SLO sets the pass mark, the error budget grants a spendable allowance of imperfection, and burn-rate alerts notify only when real user impact accumulates. It doesn't replace monitoring and tracing; it organizes those signals so releases, alerts, and reviews make decisions from the same numbers. Starting with one or two core services, a couple of SLIs, and data from existing wide events and metrics is far more practical than designing a perfect company-wide SLO system up front.
+An SLO turns reliability into a measurable target with a defined time window: SLIs measure user experience, the error budget paces releases, and burn rates decide when to page on-call engineers. It doesn't replace monitoring and tracing; it organizes those signals so alerting, releases, and reviews rely on the same numbers. Starting with one or two core services and two or three SLIs, reusing existing wide events and metrics, is far more practical than rolling out a company-wide SLO program from day one.
 
 A follow-up post will cover context propagation and sampling, how to structure logs and connect them to wide events, and running the Collector in production; error-budget policy and concrete multi-window alert configuration can be expanded separately.
 

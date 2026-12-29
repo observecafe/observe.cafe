@@ -48,7 +48,7 @@ Cargador en espacio de usuario (bytecode)
 ```
 
 - **Hooks**: los programas eBPF no corren en un bucle en segundo plano; responden a eventos. Entre los hooks habituales están la entrada/salida de funciones del kernel (`kprobe`/`kretprobe`), puntos de traza estables del kernel (`tracepoint`), sondas de funciones en espacio de usuario (`uprobe`), sockets y rutas de red (`socket`, `tc`, `XDP`) y eventos de rendimiento por temporizador (`perf_event`).
-- **Verificador**: es lo que hace viable ejecutar código propio dentro de un kernel en producción. Antes de cargar un programa, el verificador del kernel analiza estáticamente todos los caminos de ejecución para garantizar que no haya accesos a memoria fuera de límites ni registros sin inicializar, y que todo bucle esté acotado y termine. Cualquier cosa insegura se rechaza de plano en lugar de arriesgar un fallo del host.
+- **Verificador**: es el requisito previo para que eBPF pueda ejecutarse con seguridad dentro de un kernel en producción. Antes de cargar un programa, el verificador del kernel analiza estáticamente todos los caminos de ejecución para garantizar que no haya accesos a memoria fuera de límites ni registros sin inicializar, y que todo bucle esté acotado y termine. Cualquier cosa insegura se rechaza de plano en lugar de arriesgar un fallo del host.
 - **Compilación JIT**: el bytecode que supera la verificación se compila justo a tiempo a instrucciones nativas de la CPU del host, ejecutándose casi a velocidad nativa del kernel.
 - **Maps y Ring Buffer**: tras agregar contadores o extraer datos de eventos en espacio de kernel, el programa pasa la información a un agente en espacio de usuario mediante Maps clave-valor o un Ring Buffer. Agregar recuentos e histogramas directamente en el kernel reduce drásticamente el volumen de datos copiados a través de la frontera kernel-usuario.
 
@@ -58,12 +58,12 @@ Los primeros flujos con eBPF exigían tener las cabeceras del kernel instaladas 
 
 La instrumentación en la aplicación te cuenta lo que el propio código informa. Sin embargo, muchos incidentes en producción viven en las costuras fuera del código de la aplicación: pérdida de paquetes en la pila de red del kernel, inanición de CPU causada por un contenedor vecino ruidoso, timeouts intermitentes en resolución DNS, hilos bloqueados en descriptores de archivo o cerrojos, o una pasarela de terceros y un servicio heredado sin instrumentación alguna.
 
-Al situarse en la capa del sistema operativo, eBPF cierra dos brechas concretas:
+Al situarse en la capa del sistema operativo, eBPF cubre dos huecos concretos:
 
-- **Cobertura horizontal de puntos ciegos**: mientras los procesos se ejecuten en el mismo host Linux —sin importar el lenguaje, la disponibilidad del código fuente o la integración de SDKs—, cualquier tráfico que pase por llamadas al sistema, sockets de red o planificación de CPU puede observarse de manera uniforme con un único agente eBPF por host.
-- **Profundización vertical entre capas**: para un mismo incidente, puedes pasar de la latencia HTTP en la aplicación a retransmisiones TCP, retrasos en la cola de ejecución del kernel (runqueue), latencia de I/O de disco y pilas de llamadas exactas, cerrando la brecha entre la monitorización de infraestructura y la visibilidad de rendimiento de aplicaciones.
+- **Cubrir procesos sin instrumentar**: mientras los procesos se ejecuten en el mismo host Linux —sin importar el lenguaje, si hay código fuente disponible o si integran un SDK—, cualquier actividad que pase por llamadas al sistema, sockets de red o planificación de CPU puede observarse con un único agente eBPF en ese host.
+- **Relacionar la latencia de aplicación con el comportamiento del kernel**: ante un mismo incidente, puedes ver tanto la latencia HTTP en la aplicación como bajar a retransmisiones TCP, esperas en la cola de ejecución del kernel (runqueue), latencia de E/S de disco y pilas de llamadas exactas, conectando las métricas de infraestructura con la latencia de aplicación.
 
-En la práctica, los equipos de observabilidad utilizan eBPF en tres áreas principales.
+En el uso diario, la observabilidad recurre a eBPF principalmente para tres tareas.
 
 ## Instrumentación sin código: señales doradas, análisis de protocolos y trazado base
 
@@ -81,7 +81,7 @@ Con todo, este enfoque tiene límites naturales. Ve lo que entra y sale en las f
 
 ## Perfilado continuo y análisis a nivel de kernel
 
-Si las métricas sin código resuelven el "ver primero tus servicios", el perfilado continuo (continuous profiling) y el análisis a nivel de kernel resuelven "por qué va lento y qué función exacta es la responsable".
+Las métricas sin código permiten ver primero las peticiones y la latencia de los servicios; cuando toca averiguar por qué algo va lento y en qué función se consume el tiempo, hacen falta el perfilado continuo (continuous profiling) y el análisis a nivel de kernel.
 
 El perfilado tradicional suele implicar entrar por SSH a un host para tomar una muestra puntual o activar un perfilador específico de lenguaje con alta sobrecarga que solo ve la pila en espacio de usuario de un único runtime. Un perfilador continuo basado en eBPF usa temporizadores `perf_event` del kernel para muestrear a una frecuencia fija (por ejemplo, 19 Hz o 99 Hz), registrando en un Map eBPF tanto la pila del kernel como la de espacio de usuario activas en la CPU, agregándolas y exportándolas periódicamente.
 
@@ -119,7 +119,7 @@ Aun así, eBPF no sustituye a los SDKs de aplicación ni a los [wide events](/es
 | Propagación de contexto | Depende de análisis de protocolos y heurísticas de runtime; frágil en flujos asíncronos complejos | Propagación explícita dentro de la aplicación; alta precisión |
 | Mejor encaje | Cerrar puntos ciegos rápidamente, diagnóstico de bajo nivel e infraestructura | Depuración profunda de negocio, medición de SLOs, observabilidad a medida |
 
-Una frase resume el reparto: **eBPF ilumina la base y los puntos ciegos; los SDKs y los wide events explican la semántica de negocio.** Las arquitecturas maduras suelen combinar ambas capas: los servicios propios centrales emiten wide events estructurados y métricas precisas de [SLO](/es/posts/service-level-objectives/) mediante SDKs de OTel, mientras una capa eBPF en todo el clúster cubre servicios heredados sin instrumentar, pasarelas y proxies de bases de datos, y aporta perfilado continuo y telemetría de red siempre encendidos.
+El reparto de responsabilidades es sencillo: eBPF completa las señales de bajo nivel y cubre los servicios sin instrumentar, mientras que los SDKs y los wide events registran la semántica de negocio. En producción suelen combinarse ambas capas: los servicios propios centrales emiten wide events estructurados y métricas precisas de [SLO](/es/posts/service-level-objectives/) mediante SDKs de OTel, y al mismo tiempo se despliega una capa eBPF en el clúster para cubrir servicios antiguos sin instrumentar, pasarelas y proxies de bases de datos, manteniendo activos el perfilado continuo y las métricas de red.
 
 ## Un ejemplo concreto
 
@@ -133,7 +133,7 @@ Una tarde, la latencia p95 de la API de pagos salta de 180ms a 600ms, disparando
 4. Abrir el flame graph de perfilado continuo con eBPF en esa misma ventana muestra al proceso del proxy consumiendo gran cantidad de CPU dentro de funciones de handshake TLS de OpenSSL, mientras las métricas de planificación del kernel muestran que el contenedor sufre repetidamente CPU throttling.
 5. Correlacionar el flame graph con las métricas de conexiones del proxy deja al descubierto la causa: un error reciente al rotar certificados rompió la reutilización de conexiones keep-alive, forzando un handshake TLS completo en cada petición, saturando la cuota de CPU del contenedor del proxy y frenando a todos los canales detrás de él.
 
-Los wide events y las trazas acotaron el problema al salto del proxy aguas abajo; las métricas de protocolo por eBPF, la latencia de planificación y los flame graphs siempre activos abrieron esa caja negra sin instrumentar y señalaron directamente los handshakes TLS y el estrangulamiento de CPU. Con ambas capas conectadas, la causa raíz se aisló de una sola pasada sin modificar el código del proxy ni dar palos de ciego.
+Durante la investigación, los wide events y las trazas acotaron primero el problema al salto del proxy aguas abajo; las métricas de protocolo por eBPF, la latencia de planificación y los flame graphs aportaron los datos que faltaban dentro del proxy y señalaron directamente los handshakes TLS y el estrangulamiento de CPU. Sin tocar el código del proxy ni ir a ciegas, se identificó la causa raíz a la primera.
 
 ## Cómo implementarlo
 
@@ -162,7 +162,7 @@ Si vas a introducir observabilidad con eBPF en producción, un despliegue práct
 
 ## En resumen
 
-eBPF convierte el kernel de Linux, antes cerrado, en una capa de observación programable de forma segura. Mediante hooks, el verificador, la compilación JIT y los Maps, permite inspeccionar pilas de red, llamadas al sistema, protocolos de aplicación y flame graphs multilenguaje sin tocar el código del kernel ni el de las aplicaciones. En observabilidad, su verdadero valor no está en sustituir SDKs ni wide events, sino en cubrir puntos ciegos políglotas y cajas negras, hacer viable el perfilado continuo siempre activo y tender el último tramo entre las métricas de aplicación y el comportamiento del kernel. Deja que eBPF cubra los cimientos, que la instrumentación de aplicación aporte la semántica de negocio y unifica ambos mediante OpenTelemetry en una sola canalización.
+eBPF permite observar desde el kernel la pila de red, las llamadas al sistema, los protocolos de aplicación y los flame graphs multilenguaje sin modificar el código fuente del kernel ni el de las aplicaciones. En observabilidad no sustituye a los SDKs ni a los wide events: resulta más útil para cubrir puntos ciegos en entornos políglotas y componentes de caja negra, mantener un perfilado de baja sobrecarga siempre activo en producción y seguir una latencia de aplicación hasta el detalle del kernel. Dejar la cobertura de bajo nivel a eBPF y los campos de negocio a la instrumentación de aplicación, enviando ambos flujos por OpenTelemetry a la misma canalización, completa el recorrido de diagnóstico.
 
 ## Lecturas recomendadas
 
