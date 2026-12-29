@@ -3,77 +3,77 @@ title: "Why Modern Analytical Databases Choose S3 + Parquet"
 date: 2026-12-29T11:30:00+08:00
 draft: false
 translationKey: s3-and-parquet
-summary: "A growing wave of modern analytical databases, time-series stores, and observability backends have converged on object storage (the S3 API) plus Apache Parquet. This post explains why tightly coupled storage struggles at scale, what S3 and Parquet each contribute, how an object-storage-first engine works end to end, and where the real boundaries lie."
+summary: "Many modern analytical databases, time-series stores, and observability backends build on object storage (the S3 protocol) and Apache Parquet. This post walks through three bottlenecks in self-managed storage layers, what S3 and Parquet each cover, how object-storage-first engines handle reads and writes, and where the setup hits limits on latency, small files, and point lookups."
 tags: [storage, parquet, s3, observability, architecture]
 categories: [deep-dive]
 ---
 
 ## In one sentence
 
-Modern analytical databases, time-series engines, and backends for logs, traces, and wide events have converged on object storage (the S3 protocol) plus Apache Parquet for a straightforward reason: they offload the two most expensive, hardest-to-maintain parts of a database—durable storage and on-disk file format—to de facto standards, leaving the engine free to focus on write buffering, indexing, caching, and query execution.
+Many modern analytical databases, time-series stores, and backends for logs, traces, and wide events run on object storage (the S3 protocol) paired with Apache Parquet. The reason is straightforward: the two most expensive, hardest-to-maintain parts of a database—durable storage and the on-disk file format—already have mature, general-purpose standards. Using them directly lets engineering teams focus on write buffering, indexing, caching, and query execution.
 
-This is more than a storage cost cut. It shifts the center of gravity of database architecture: data lives natively on cheap, elastic object storage, compute nodes become stateless workers that scale on demand, and the files themselves are no longer locked inside a single engine.
+As a result, data lands directly in cheap, elastic object storage, compute nodes stay stateless, and the files themselves are no longer tied to a single database engine.
 
-## Why traditional database storage struggles at scale
+## Why self-managed storage gets harder at scale
 
-Historically, building a distributed analytical or observability database meant building a storage layer from scratch: attach local SSDs or cloud block volumes to every node, implement sharding, replication, and failover yourself, and design a proprietary binary file format.
+Historically, building a distributed analytical or observability database meant managing the storage layer yourself: attach local SSDs or cloud block volumes to each node, write your own sharding, replication, and failover logic, and define a proprietary on-disk file format.
 
-That approach works fine at small scale. Once data reaches terabytes or petabytes, three tensions surface quickly:
+That setup runs reliably at small scale. Once data grows into terabytes or petabytes, three problems become hard to ignore:
 
-- **Coupled compute and storage inflate the bill**. Extending retention from 7 days to 90 days rarely means just adding disks; you end up adding whole nodes with CPU and memory, paying for compute capacity that sits idle guarding cold history nobody queries.
-- **Operational overhead stays high**. A failed node triggers replica repair; scaling out or in means rebalancing terabytes of shards; cross-AZ replication eats bandwidth and introduces split-brain risk. Database teams end up spending a large share of their energy keeping bytes safe on disk rather than making queries faster.
-- **Data stays trapped in proprietary formats**. Once data lands inside one engine's private files, other analytical tools, batch jobs, or audit scripts cannot read it directly—forcing teams to build export pipelines and pay for duplicate copies.
+- **Coupled storage and compute push costs up with cold data.** Extending retention from 7 days to 90 days rarely means just adding disks. You usually have to scale out entire storage nodes with CPU and memory, leaving a lot of compute sitting around for historical data that is rarely queried.
+- **Operational overhead stays heavy.** Failed nodes need replica rebuilds, scaling requires moving terabytes of shards, and cross-AZ synchronization consumes bandwidth while introducing split-brain risk. Database teams often spend more time keeping data safely on disk than improving queries.
+- **Data gets locked inside proprietary formats.** Once written into one engine's private files, other analytical tools, offline batch jobs, or audit scripts cannot read it directly—forcing teams to maintain export pipelines and store a second copy.
 
-In observability, those tensions are even sharper. Logs, distributed traces, and [wide events](/posts/wide-events/) arrive at high volume with dozens or hundreds of fields per record. Over 95% of those records may never be read after ingestion, yet during an incident or a monthly [SLO](/posts/service-level-objectives/) review, engineers still expect to scan arbitrary high-cardinality dimensions in seconds. Backing all of that history with expensive local-disk clusters quickly becomes unsustainable.
+This hurts most in observability. Logs, traces, and [wide events](/posts/wide-events/) arrive at high volume with dozens or hundreds of fields per record. Most of that data is never opened after it is written, yet during an incident or a monthly [SLO](/posts/service-level-objectives/) review, engineers still expect to scan arbitrary high-cardinality dimensions in seconds. Keeping tens of days of history on local-disk clusters makes it hard to keep the bill down.
 
 ## Why S3 (object storage)
 
-Teams do not pick object storage because it is fast. On the contrary, single-request latency sits in the tens of milliseconds, files cannot be modified in place, and there are no POSIX filesystem semantics. Object storage wins on three deeper engineering properties.
+Teams do not choose object storage because it is fast. Single-request latency sits in the tens of milliseconds, files cannot be modified in place, and there are no POSIX filesystem semantics. It gets chosen for three more fundamental properties:
 
-**1. An order of magnitude cheaper, with durability built in.** You pay only for the bytes stored without pre-provisioning disk capacity for peak load, at a fraction of the per-GB monthly cost of cloud block storage. Cross-AZ erasure coding, replication, and hardware replacement are handled underneath, freeing the database from implementing its own distributed consensus and shard rebalancing for durable storage.
+**1. Low cost with built-in durability.** You pay for actual bytes stored instead of pre-provisioning empty disks for peak load, at a fraction—often a fifth to a tenth—of the monthly per-GB cost of cloud block storage. Cross-AZ erasure coding, replication, and failed-drive replacement are handled underneath, letting the database drop the hardest part of distributed replication and rebalancing.
 
-**2. True separation of storage and compute.** Once object storage is the single source of truth, compute nodes stop hauling terabytes of state. During query spikes, you can spin up stateless workers in seconds to scan in parallel and scale them back down when quiet. If a node dies, you replace it without waiting hours for data to rebuild.
+**2. Stateless compute.** With the single source of truth in object storage, compute nodes no longer carry terabytes of local state. You can spin up extra nodes to scan in parallel during query spikes and scale back down when idle; if a machine fails, you replace it without waiting hours for replicas to rebuild.
 
-**3. High aggregate throughput over a universal protocol.** Many engineers dismiss object storage as slow by confusing latency with throughput. Modern cloud networks routinely offer tens to over 100 Gbps; the VLDB 2023 paper *Exploiting Cloud Object Storage for High-Performance Analytics* demonstrated that when engines issue large, highly concurrent reads, querying directly against object storage can approach the throughput of data warehouses backed by local SSD caches. Meanwhile, the S3 API has become a universal interface—available across public clouds, private clouds, and on-premises deployments—so building against `PUT`, `GET`, and `Range GET` lets a database run almost anywhere.
+**3. High aggregate throughput over a universal API.** Calling object storage "slow" often mixes up single-request latency and total throughput. Modern cloud networks routinely provide tens to hundreds of Gbps. The VLDB 2023 paper *Exploiting Cloud Object Storage for High-Performance Analytics* showed that with high concurrency and large range reads, an analytical engine querying object storage directly can approach the throughput of a data warehouse backed by local SSD caches. On top of that, the S3 API has become a standard interface with compatible implementations across public clouds, private clouds, and on-premises clusters—building against `PUT`, `GET`, and `Range GET` works across environments.
 
-## Why Parquet (columnar file format)
+## Why Parquet
 
-Object storage alone is not enough. Dumping raw JSON or plain-text logs straight into S3 makes storage cheap, but every query has to download entire files and parse them line by line, blowing up both network bandwidth and CPU.
+Object storage alone is not enough. Dumping raw JSON or plain-text logs straight into S3 keeps storage cheap, but every query has to download full files and parse them line by line, saturating both network bandwidth and CPU.
 
-Apache Parquet fills the missing half: reading as little data as possible and scanning it fast over high-latency object storage. A Parquet file is laid out roughly like this:
+Apache Parquet addresses how to read as little data as possible over high-latency object storage and process it fast once read. A Parquet file is laid out roughly like this:
 
 ```text
-+-------------------------------------------------------+
-| Magic Number ("PAR1")                                 |
-+-------------------------------------------------------+
-| Row Group 1                                           |
-|   ├── Column A Chunk (Page 1, Page 2, ...)            |
-|   ├── Column B Chunk (Page 1, Page 2, ...)            |
-|   └── Column C Chunk (Page 1, Page 2, ...)            |
-+-------------------------------------------------------+
-| Row Group 2                                           |
-|   ├── Column A Chunk ...                              |
-|   └── ...                                             |
-+-------------------------------------------------------+
-| Footer Metadata                                       |
-|   ├── Schema definition                               |
-|   ├── Byte offsets for every Row Group / Column Chunk |
-|   └── Statistics (Min / Max / Null Count) + Bloom Filter |
-+-------------------------------------------------------+
-| Footer Length (4 bytes) | Magic Number ("PAR1")       |
-+-------------------------------------------------------+
++------------------------------------------------------------+
+| Magic Number ("PAR1")                                      |
++------------------------------------------------------------+
+| Row Group 1                                                |
+|   ├── Column A Chunk (Page 1, Page 2, ...)                 |
+|   ├── Column B Chunk (Page 1, Page 2, ...)                 |
+|   └── Column C Chunk (Page 1, Page 2, ...)                 |
++------------------------------------------------------------+
+| Row Group 2                                                |
+|   ├── Column A Chunk ...                                   |
+|   └── ...                                                  |
++------------------------------------------------------------+
+| Footer Metadata                                            |
+|   ├── Schema definition                                    |
+|   ├── Byte offsets for each Row Group / Column Chunk       |
+|   └── Statistics (Min / Max / Null Count) + Bloom Filter   |
++------------------------------------------------------------+
+| Footer Length (4 bytes) | Magic Number ("PAR1")            |
++------------------------------------------------------------+
 ```
 
-Four traits in this layout pair naturally with object storage:
+This layout brings four direct benefits on object storage:
 
-- **Column pruning with HTTP `Range GET`**. Most analytical queries touch only three or four columns out of eighty (for example, timestamp, status code, channel, and duration). The engine reads the Footer at the end of the file to get exact byte offsets for those columns, then issues `Range GET` requests for only those byte ranges—never transferring the remaining columns over the network. For [wide events](/posts/wide-events/) with dozens of attributes, this is an ideal fit.
-- **High compression that cuts both storage and network cost**. Values within a single column share the same type and often repeat heavily, making dictionary encoding, run-length encoding (RLE), and delta encoding very effective before general-purpose codecs like Zstd or Snappy even run. Structured events written to Parquet frequently shrink to around a tenth of their raw JSON size, cutting both storage bills and read bandwidth at once.
-- **Embedded statistics for block-level pruning (predicate pushdown)**. The Footer and Page Index store min/max values and null counts for each Row Group and Page, and can include Bloom filters. When filtering by time range, status code, or service name, reading the Footer alone lets the engine skip the vast majority of non-matching blocks before downloading payload bytes.
-- **Open standard with vectorized execution**. Parquet's columnar layout maps cleanly to modern in-memory columnar formats (such as Apache Arrow) and CPU SIMD instructions, letting engines aggregate batches directly without converting row by row into objects. Because the format is open, the same files can be queried by a real-time engine and read directly by offline jobs or scripts without vendor lock-in.
+- **Column pruning with HTTP `Range GET`.** Analytical queries often touch only three or four out of eighty fields (such as timestamp, status code, channel, and duration). The engine reads the Footer at the end of the file to find the byte offsets for those columns, then uses `Range GET` to fetch only them—the remaining dozens of columns never cross the network. This saves substantial traffic for [wide events](/posts/wide-events/) with many fields.
+- **High compression that reduces both storage and read volume.** Values in the same column share a type and repeat locally. Combining dictionary encoding, run-length encoding (RLE), and delta encoding with Zstd or Snappy typically compresses structured events to roughly a tenth of their raw JSON size.
+- **Block-level skipping via statistics (predicate pushdown).** The Footer and Page Index record min/max values and null counts for every Row Group and Page, and can also store Bloom filters. When filtering by time range, status code, or service name, reading the Footer alone lets the engine skip most non-matching blocks.
+- **Open format suited to vectorized execution.** Decoded columnar data maps straight into columnar in-memory layouts (such as Apache Arrow), where CPU SIMD instructions can aggregate batches without converting row by row into objects. Because the format is open, offline jobs and other engines can read the same files directly instead of going through one system.
 
-## Putting them together: what an object-storage-first engine looks like
+## The four layers that turn it into a database
 
-S3 provides cheap, durable storage for large immutable objects, and Parquet provides an efficient columnar layout—but neither solves real-time writes, small-file explosion, transactional consistency, or hot-query latency by itself. Modern object-storage-first (often called zero-disk) databases typically add four layers on top:
+S3 handles durable persistence for large immutable objects, and Parquet handles the columnar file layout. Together they are still not a database—they do not solve real-time writes, small-file growth, multi-file transactional consistency, or hot-query latency. Modern object-storage-first (also called zero-disk) architectures typically add four layers on top:
 
 ```text
 Write stream (OTLP / SQL / Batch)
@@ -82,78 +82,67 @@ Write stream (OTLP / SQL / Batch)
   Ingest nodes (in-memory buffer + WAL to disk/object storage for durability)
         │  Batch, sort, columnar-encode, periodic PUT
         ▼
-  ┌──────────────────────────────────────────────────────┐
-  │               Object Storage (S3 API)                │
-  │   Immutable Parquet files + Metadata Manifest        │
-  └───────────────┬──────────────────────────────┬───────┘
-                  │ Background compaction        │ Range GET (by column/block)
-                  ▼                              ▼
-        Merge small files / expire     Stateless query nodes (+ local NVMe/RAM read cache)
+  ┌────────────────────────────────────────────────────────┐
+  │                Object Storage (S3 API)                 │
+  │    Immutable Parquet files + Metadata Manifest         │
+  └───────────────┬────────────────────────────────┬───────┘
+                  │ Background compaction          │ Range GET (by column/block)
+                  ▼                                ▼
+      Merge small files / expire       Stateless query nodes (+ local NVMe/RAM read cache)
 ```
 
-1. **Write buffering and WAL**: Incoming records are not written to S3 one by one. Ingest nodes buffer batches in memory by time or partition while appending to a write-ahead log (WAL—increasingly also flushed in small batches to low-latency object storage or a lightweight log layer) for durability. Once a size or time threshold is reached, the batch is encoded into a Parquet file and uploaded with a single `PUT`.
-2. **Background compaction**: Frequent flushes inevitably produce many small Parquet files, hurting scan speed and inflating API charges. Stateless background workers asynchronously merge small files into well-sized files (tens to hundreds of megabytes), re-sort rows by time and hot dimensions to sharpen min/max pruning, and purge expired data.
-3. **Metadata manifest and transactions**: Because object storage lacks native multi-file transactions, the database maintains a lightweight manifest—or adopts an open table format specification such as Apache Iceberg—tracking which Parquet files belong to the current snapshot and what time or partition ranges they cover. Writers atomically commit a new manifest once files finish uploading, so readers always see a consistent snapshot.
-4. **Local disks demoted to pure cache**: Query nodes still use local NVMe drives and RAM to cache hot blocks and Parquet Footers, but local disks no longer hold the only copy of any data. Cache hits return in sub-second time; node restarts or replacements simply warm back up from S3, taking away most of the traditional storage operations burden.
+1. **Write buffering and WAL**: New records are not written to S3 one by one. Ingest nodes batch them in memory by time or partition while writing to a write-ahead log (WAL—many newer designs also flush small WAL batches straight to low-latency object storage or a lightweight log layer) for durability. Once a size or time threshold is hit, the batch is encoded into Parquet and uploaded in a single `PUT`.
+2. **Background compaction**: Frequent flushes produce many small Parquet files, which slow down scans and raise API request charges. Background jobs asynchronously merge small files into larger ones (tens to hundreds of MB), re-sort them by hot dimensions like timestamp and service name to improve min/max pruning, and remove expired data.
+3. **Metadata manifest and snapshots (Manifest / Catalog)**: Object storage does not provide cross-file transactions on its own. The database keeps a metadata manifest (or uses an open table format like Apache Iceberg) listing which Parquet files belong to the current valid snapshot and what ranges they cover. Updating the manifest atomically after uploads finish ensures readers always see a consistent view.
+4. **Local disks demoted to read-only cache**: Query nodes still use local NVMe drives and RAM to cache hot blocks and Footers, but local disk no longer holds the only copy of any data. Cache hits return in sub-second time; restarting or replacing a node simply falls back to S3, cutting operational complexity significantly.
 
-Compared side by side, the architectural shift is clear:
+Comparing the two approaches side by side:
 
 | Dimension | Traditional local-disk / block storage | S3 + Parquet decoupled storage |
 |---|---|---|
-| Storage & compute | Tightly coupled; adding storage often forces adding compute | Fully decoupled; query nodes scale elastically on demand |
-| Durability & replicas | Managed by the database (sharding, replicas, failover) | Delegated to the underlying object store |
-| Long-term retention cost | High; often forces hot clusters plus unqueryable cold archives | Low; weeks to years of history stay online in one tier |
-| Format & ecosystem | Proprietary files tied to one engine | Open columnar format shared directly across engines |
-| Primary challenges | Slow scaling, heavy shard rebalancing on failures | Small-file management, write visibility, point-lookup indexes, API costs |
+| Storage & compute | Tightly coupled; adding storage often requires adding compute | Decoupled; compute nodes scale elastically with query load |
+| Durability & replicas | Database manages sharding, replication, and failover | Handled by the underlying object store |
+| Long-term retention cost | High; often split into hot clusters plus hard-to-query cold archives | Low; weeks to years of data stay in one tier, always queryable |
+| Format & ecosystem | Proprietary format tied to a single engine | Open columnar format readable directly by multiple engines |
+| Main challenges | Slow scaling, heavy shard rebalancing on node failure | Small-file control, write visibility, point-lookup indexes, API fees |
 
-## Looking at it through observability: a concrete example
+## A concrete example
 
-Return to the payment service from earlier posts.
+Take the payment service from earlier posts.
 
-Every day, the payment path emits several terabytes of [wide events](/posts/wide-events/) and trace Spans through [OpenTelemetry](/posts/open-telemetry/). Routine on-call dashboards mostly look at the last 15 minutes, yet during a subtle incident or a quarterly review, engineers regularly need to inspect failures from 25 days ago filtered by a specific `tenant.id`, `service.version`, and `payment.channel`—the ad-hoc multi-dimensional drill-down described in [What Is Observability](/posts/what-is-observability/).
+Every day, the payment path emits several terabytes of [wide events](/posts/wide-events/) and trace spans through [OpenTelemetry](/posts/open-telemetry/). Everyday dashboards mostly look at the last 15 minutes, but when debugging edge-case failures or reviewing quarterly incidents, the team often needs failure details from 25 days ago for a specific `tenant.id`, `service.version`, and `payment.channel`—the arbitrary-dimension drill-down covered in [What Is Observability](/posts/what-is-observability/).
 
-On a traditional local-SSD cluster, budget limits often force hot retention down to 7 days. Older data is either dropped or archived into compressed cold bundles; investigating something from 25 days ago means waiting half an hour—or hours—to rehydrate it.
+On a local-SSD cluster, budget limits usually kept hot data to 7 days. Older records were either deleted or packed into cold archives; looking up an event from 25 days ago meant waiting half an hour or even hours just to restore data.
 
-With an S3 + Parquet backend, the path gets much simpler:
+After switching to an S3 + Parquet backend:
 
-1. Collectors forward wide events and Spans to ingest nodes, which buffer, sort by `service.name` and timestamp, and flush Parquet files to object storage every few tens of seconds at roughly a tenth of the raw JSON size. Background compaction periodically merges them into hundred-megabyte blocks.
-2. Everyday queries covering the last hour or two hit local NVMe and RAM caches on query nodes, feeling virtually identical to a local-disk cluster.
-3. When an engineer needs to inspect 502 errors from version `2.4.1` on a specific channel from 25 days ago, the query engine consults the manifest for that day's Parquet files, reads their Footers to skip Row Groups without 502s or version `2.4.1`, and fires parallel `Range GET` calls for only four columns—`timestamp`, `tenant.id`, `downstream.duration.ms`, and `error.type`—returning results in seconds.
-4. Querying data from 5 minutes ago or 60 days ago uses the same interface and the same dataset, with no cold-tier migration or manual restore step.
+1. Collectors send wide events and spans to ingest nodes, which sort them in memory by `service.name` and timestamp and flush a Parquet file to object storage every few tens of seconds, at roughly a tenth of the raw JSON size. Background compaction periodically merges small files into hundred-megabyte blocks.
+2. Routine dashboards and live incident queries covering the last hour or two hit hot blocks in memory and local NVMe cache on query nodes, with response times close to a local-disk cluster.
+3. To inspect 502 errors from version `2.4.1` on a specific channel 25 days ago, the query engine checks the manifest for that day's Parquet files, reads the Footers to skip Row Groups without 502s or that version, and runs concurrent `Range GET` calls for just four columns—`timestamp`, `tenant.id`, `downstream.duration.ms`, and `error.type`—returning results in seconds.
+4. Querying data from 5 minutes ago or 60 days ago goes through the same entry point and the same dataset, with no cold-tier migration or manual restore.
 
-## Not a silver bullet: real costs and boundaries
+## Real costs and boundaries
 
-This pattern has spread rapidly, but it carries real trade-offs. Five hard boundaries matter before adopting it:
+This architecture is widely adopted, but it is far from universal. Five hard constraints need to be accounted for before choosing or deploying it:
 
-- **Unsuitable for high-frequency row updates and millisecond OLTP**. Object storage is immutable and Parquet is a batch columnar format. If your workload runs tens of thousands of single-row balance updates per second under strict transactional guarantees, row-oriented OLTP databases remain irreplaceable. Trying to update individual rows frequently on top of Parquet piles up delete files and quickly drives read amplification and compaction overhead out of control.
-- **Small files and API request costs**. Flushing batches that are too small—or over-partitioning into tens of thousands of tiny tenant directories at once—floods object storage with kilobyte-sized files. Scan speed collapses, and `PUT`, `GET`, and `LIST` request charges can easily exceed storage costs themselves.
-- **Write visibility latency and tail jitter**. Batching means a delay of seconds to tens of seconds before fresh records land in Parquet. Offering near-real-time visibility requires merging un-flushed in-memory or WAL buffers with historical S3 Parquet files at query time, adding complexity. Object storage also exhibits occasional hundred-millisecond tail spikes, so latency-sensitive queries still need local caching, prefetching, or hedged requests.
-- **High-cardinality point lookups need extra indexes**. Parquet min/max statistics prune ordered columns like timestamps very effectively, but fail almost completely on randomly distributed fields like `trace_id`, `order.id`, or `user.id`, where almost every Row Group's range spans the target ID. Sub-second point lookups by `trace_id` still depend on careful sort keys, Bloom filters, or secondary inverted indexes.
-- **Cross-region networking and egress fees**. Object storage stays cheap only when compute runs in the same region (ideally over zero-egress in-region paths). Pulling large scans across regions can turn data transfer into the largest line on the bill.
+- **Poor fit for high-frequency single-row updates and millisecond OLTP.** Object storage cannot be modified in place, and Parquet is an immutable format built for batch reads and writes. Workloads doing tens of thousands of balance updates per second, single-row state changes, and strict transactions still require row-oriented OLTP databases. Trying to mutate individual rows frequently on Parquet means constantly writing delete files, which quickly drives read amplification and compaction costs out of control.
+- **Small files degrade performance and inflate API bills.** Flushing batches that are too small, or splitting directories across tens of thousands of tenants at once, quickly fills object storage with kilobyte-sized files. Scan speeds drop sharply, and `PUT`, `GET`, and `LIST` request fees can exceed storage costs themselves.
+- **Real-time visibility and tail latency jitter.** Batch flushing means a delay of seconds to tens of seconds before new records land in Parquet. Making data queryable within two seconds of ingest requires merging unflushed hot data in memory or WAL with historical Parquet files on S3 at query time, which adds real implementation complexity. Object storage also has occasional hundred-millisecond tail spikes, so live dashboards and high-concurrency queries need local caching, prefetching, or hedged requests, alongside proper isolation so background compaction does not compete with live queries for CPU and bandwidth.
+- **High-cardinality point lookups require extra indexes.** Min/max statistics prune ordered columns like timestamps effectively, but do little for randomly distributed fields like `trace_id`, `order.id`, or `user.id`—nearly every Row Group's min/max range will contain the target ID. Getting millisecond point lookups by `trace_id` still requires careful sort-key design, Bloom filters, or additional inverted/secondary indexes.
+- **Cross-region transfer fees are easy to miss.** Object storage stays cheap only when compute nodes and buckets live in the same region. Pulling large volumes of data across regions can turn egress fees into the biggest part of the bill.
 
-## Practical criteria for evaluation and adoption
-
-When evaluating databases or observability backends built on S3 + Parquet, four checks help separate solid engineering from buzzwords:
-
-**1. Match your read/write profile first.** Append-only ingestion paired with time- or dimension-scoped scans and aggregations—logs, traces, metrics, wide events, event analytics, data warehouses—is this architecture's sweet spot. High-concurrency in-place updates are not.
-
-**2. Look at retention windows and hot-to-cold ratios.** If you only keep 3 days of ultra-hot data that stays resident in RAM anyway, object storage saves little. If you need 30 days, 90 days, or years of history queried intermittently, decoupled storage pays off dramatically.
-
-**3. Benchmark caching, fresh-write visibility, and compaction isolation.** Do not test only cold full-table scans. Check three things: whether records written 2 seconds ago are queryable, whether cache hit rates hold steady under concurrent dashboard traffic, and whether background compaction competes with live queries for CPU and bandwidth.
-
-**4. Verify whether openness is real.** Two systems can both sit on S3 + Parquet while behaving very differently: one follows an open table format like Iceberg with transparent layouts readable by other engines, while another treats S3 merely as a raw disk behind proprietary metadata, indexes, and encryption. If avoiding lock-in matters to you, verify this upfront.
+When evaluating options, three checks cover most of what matters: whether your workload is primarily append-only writes with range scans and aggregations; whether your retention window is long enough to justify it (keeping only 3 days of ultra-hot data in memory gains little from object storage); and whether the system actually uses an open table format rather than treating S3 as a raw disk while locking metadata and indexes in proprietary formats.
 
 ## Common misconceptions
 
-- **"S3 has tens of milliseconds of latency, so queries must be slow."** Latency and throughput are separate dimensions. A single `GET` is slower than local NVMe, but Footer pruning, columnar `Range GET`, parallel downloads, and local caching routinely deliver sub-second to few-second analytical queries.
-- **"Dumping raw JSON into S3 is just as cheap—why bother with Parquet?"** JSON lowers the per-GB storage rate while shifting cost and wait time onto every query: no column pruning, weak compression, and no block statistics mean downloading and parsing entire payloads every time. Parquet is what makes cheap storage actually queryable.
-- **"S3 + Parquet will replace every database."** It is reshaping analytical databases, time-series engines, and observability backends, not transactional OLTP databases. Their access patterns are fundamentally different, and both will continue to coexist.
-- **"Object storage is always cheaper than local disks."** Only when file sizes are healthy, caching prevents repetitive re-scans, and compute stays in the same region. Runaway small files or uncached dashboards re-scanning S3 every minute can make API and compute bills higher than local disks.
-- **"Using Parquet automatically eliminates vendor lock-in."** An open file format is only the bottom layer. If ingestion protocols, metadata catalogs, secondary indexes, and query dialects remain proprietary, migration still takes real work. Reducing lock-in takes an open file format paired with open table formats and standard ingestion protocols (such as OTLP in observability).
+- **"S3 latency is tens of milliseconds, so queries must be slow."** A single `GET` is slower than local NVMe, but analytical queries depend on post-pruning throughput and cache hit rate. With Footer skipping, columnar `Range GET`, parallel fetches, and local caching, sub-second to few-second responses are common.
+- **"Dumping JSON straight into S3 also saves money—why bother with Parquet?"** JSON is cheap to store, but it lacks column pruning, compresses poorly, and has no block-level statistics. Every query has to download and deserialize entire text payloads, giving back the storage savings in scan time and compute.
+- **"Object storage is always cheaper than local disks."** Only when file sizes are reasonable, caching works, and compute sits in the same region as storage. Unchecked small files, or uncached dashboards re-scanning S3 every minute, can easily push API and compute bills above local disks.
+- **"Using Parquet eliminates vendor lock-in."** The file format is only the bottom layer. If ingestion protocols, metadata catalogs, secondary indexes, and query dialects are all proprietary, migration is still hard. What actually reduces lock-in is pairing an open file format with an open table format and standard ingestion protocols (such as OTLP in observability).
 
 ## Summary
 
-Modern analytical databases are converging on S3 + Parquet not out of fashion, but as a natural division of labor built on mature cloud infrastructure. Object storage turns cheap, elastic, durable persistence into a commodity utility; Parquet turns column pruning, high compression, block statistics, and open interoperability into a shared file standard. Building on those two primitives lets engines shed their heaviest distributed storage machinery, turn compute into an elastic stateless tier, and keep tens of terabytes of observability wide events and traces online and queryable at sustainable cost. Its boundaries remain real—small-file control, fresh-write visibility, high-cardinality point-lookup indexing, and the line between analytics and OLTP are still where strong storage engineering proves itself.
+The move toward S3 + Parquet in modern analytical databases is a division of labor made possible by mature infrastructure: object storage handles cheap, durable persistence, while Parquet handles column pruning, high compression, and block-level skipping at the file layer. With those two pieces in place, databases no longer have to carry the full weight of distributed storage, compute can scale with query demand, and tens of terabytes of observability wide events and traces can stay online and queryable at manageable cost. Small-file control, fresh-write visibility, high-cardinality point-lookup indexes, and the boundary with OLTP remain real engineering problems—and those layers built on top of S3 and Parquet are usually what determine whether a system works well in practice.
 
 ## Further reading
 

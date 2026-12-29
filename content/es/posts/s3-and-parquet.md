@@ -3,157 +3,147 @@ title: "Por qué las nuevas bases de datos analíticas eligen S3 + Parquet"
 date: 2026-12-29T11:30:00+08:00
 draft: false
 translationKey: s3-and-parquet
-summary: "Cada vez más bases de datos analíticas, motores de series temporales y backends de observabilidad convergen en el almacenamiento de objetos (protocolo S3) junto con Apache Parquet. Este artículo analiza por qué el almacenamiento acoplado sufre a gran escala, qué aporta cada pieza, cómo funciona un motor orientado a almacenamiento de objetos y cuáles son sus límites reales."
+summary: "Muchas bases de datos analíticas, motores de series temporales y backends de observabilidad recientes se apoyan en almacenamiento de objetos (protocolo S3) y Apache Parquet. Este artículo explica los tres cuellos de botella del almacenamiento propio, qué aporta cada pieza, cómo suele organizarse un motor orientado a almacenamiento de objetos y dónde están sus límites en latencia, archivos pequeños y búsquedas puntuales."
 tags: [storage, parquet, s3, observability, architecture]
 categories: [deep-dive]
 ---
 
 ## En una frase
 
-Las nuevas bases de datos analíticas, los motores de series temporales y los backends de logs, trazas y eventos amplios eligen almacenamiento de objetos (protocolo S3) combinado con Apache Parquet por una razón directa: delegan las dos partes más costosas y difíciles de mantener de una base de datos —la persistencia duradera y el formato de archivo en disco— a estándares de facto, y concentran el motor en el búfer de escritura, los índices, la caché y la ejecución de consultas.
+Muchas bases de datos analíticas recientes, motores de series temporales y backends de logs, trazas y eventos amplios usan almacenamiento de objetos (protocolo S3) junto con Apache Parquet como base. El motivo es directo: las dos partes más caras y difíciles de mantener de una base de datos —el almacenamiento duradero y el formato de archivo en disco— ya cuentan con estándares generales maduros. Apoyarse en ellos permite dedicar el trabajo de ingeniería al búfer de escritura, los índices, la caché y el motor de consultas.
 
-No se trata solo de ahorrar en almacenamiento, sino de un cambio de centro de gravedad arquitectónico: los datos viven de forma nativa en un almacenamiento de objetos barato y elástico, los nodos de cómputo pasan a ser ejecutores sin estado que escalan bajo demanda y los archivos dejan de quedar encerrados dentro de un único motor.
+El resultado es que los datos se guardan directamente en un almacenamiento de objetos económico y elástico, los nodos de cómputo pasan a ser una capa de ejecución sin estado y los propios archivos dejan de quedar atados a una sola base de datos.
 
-## Por qué el almacenamiento tradicional se queda corto
+## Por qué el almacenamiento propio se vuelve cada vez más pesado
 
-Durante años, construir una base de datos distribuida analítica o de observabilidad implicaba diseñar una capa de almacenamiento propia: acoplar SSD locales o volúmenes de bloques a cada nodo, implementar particionado, replicación y recuperación ante fallos, y definir un formato binario propietario.
+Cuando antes se construía una base de datos distribuida analítica o de observabilidad, lo habitual era gestionar la capa de almacenamiento por cuenta propia: adjuntar SSD locales o volúmenes de bloques en la nube a cada nodo, programar el particionado, la replicación y la recuperación ante fallos, y definir un formato de archivo binario privado.
 
-Ese enfoque funciona bien con volúmenes modestos, pero al pasar a terabytes o petabytes aparecen pronto tres fricciones:
+Con poco volumen de datos este planteamiento funciona sin problemas, pero al llegar a terabytes o petabytes tres problemas se vuelven cada vez más evidentes:
 
-- **Cómputo y almacenamiento acoplados disparan la factura**. Ampliar la retención de 7 a 90 días rara vez consiste solo en añadir discos; suele obligar a sumar nodos completos con CPU y memoria para custodiar datos fríos que casi nadie consulta.
-- **La carga operativa no baja**. Cada nodo caído exige reconstruir réplicas, cada escalado mueve terabytes de particiones y la replicación entre zonas de disponibilidad consume ancho de banda y añade riesgo de split-brain. Gran parte del esfuerzo del equipo se va en mantener los bytes a salvo en disco en lugar de acelerar las consultas.
-- **Datos atrapados en formatos propietarios**. Una vez escritos en los archivos internos de un motor, otras herramientas de análisis, procesos por lotes o scripts de auditoría no pueden leerlos directamente, lo que obliga a mantener tuberías de exportación y copias duplicadas.
+- **Almacenamiento y cómputo acoplados hacen subir el coste junto con los datos fríos**. Ampliar la retención de 7 a 90 días rara vez consiste solo en añadir discos; suele implicar escalar grupos enteros de nodos con CPU y memoria, de modo que buena parte del cómputo queda dedicada a sostener datos históricos que casi nunca se consultan.
+- **Carga operativa elevada**. Cuando cae un nodo hay que reconstruir réplicas; al escalar hay que mover varios TB de particiones; la replicación entre zonas de disponibilidad consume ancho de banda y añade riesgo de split-brain. A menudo el equipo dedica más esfuerzo a mantener los datos a salvo en disco que a mejorar las consultas.
+- **Datos encerrados en formatos privados**. Una vez escritos en los archivos internos de un motor, otras herramientas de análisis, procesos por lotes o scripts de auditoría no pueden leerlos, así que toca montar tuberías de exportación y mantener una segunda copia.
 
-En observabilidad esta tensión es aún más aguda. Los logs, las trazas distribuidas y los [eventos amplios](/es/posts/wide-events/) llegan a un ritmo enorme y con decenas o cientos de campos por registro. Más del 95 % puede no abrirse jamás tras la ingesta, pero cuando ocurre un incidente o se revisa un [SLO](/es/posts/service-level-objectives/) mensual, el equipo necesita consultar cualquier combinación de dimensiones de alta cardinalidad en segundos. Sostener todo ese historial sobre clústeres caros de disco local resulta difícil de costear.
+En observabilidad este problema se nota todavía más. Los logs, las trazas distribuidas y los [eventos amplios](/es/posts/wide-events/) se escriben en grandes volúmenes, con decenas o cientos de campos por registro. La mayoría no vuelve a abrirse después de escribirse, pero ante un incidente o una revisión mensual de [SLO](/es/posts/service-level-objectives/) hace falta escanear en pocos segundos por cualquier dimensión de alta cardinalidad. Conservar decenas de días de historial únicamente sobre clústeres de disco local vuelve difícil contener la factura.
 
 ## Por qué S3 (almacenamiento de objetos)
 
-El almacenamiento de objetos no se elige porque sea rápido. Al contrario: la latencia por solicitud ronda decenas de milisegundos, no permite modificar archivos in situ y no ofrece semántica POSIX. Gana por tres propiedades de ingeniería mucho más profundas.
+No se elige almacenamiento de objetos porque sea rápido. Al contrario: la latencia de una sola solicitud ronda decenas de milisegundos, no permite modificar archivos in situ y carece de semántica POSIX. Se elige por tres cosas más básicas:
 
-**1. Un orden de magnitud más barato y durable por defecto.** Se paga solo por los bytes almacenados, sin aprovisionar discos por adelantado para el pico de carga, a una fracción del coste mensual por GB del almacenamiento en bloques en la nube. La codificación de borrado entre zonas, las réplicas y la sustitución de hardware quedan bajo la capa inferior, liberando a la base de datos de mantener su propia lógica compleja de replicación y rebalanceo.
+**1. Económico y duradero de serie.** Se paga por el volumen real almacenado, sin comprar discos vacíos por adelantado para absorber picos, y el coste mensual por GB suele ser entre una fracción y una décima parte del almacenamiento en bloques en la nube. La codificación de borrado entre zonas, las réplicas y la sustitución de discos averiados quedan a cargo de la capa inferior, ahorrando a la base de datos la lógica más compleja de replicación distribuida y rebalanceo.
 
-**2. Separación real entre almacenamiento y cómputo.** Cuando la única fuente de verdad reside en el almacenamiento de objetos, los nodos de cómputo dejan de arrastrar terabytes de estado. En picos de consulta se pueden levantar en segundos nodos sin estado para escanear en paralelo y reducirlos al mínimo cuando baja el tráfico; si un nodo cae, se sustituye sin esperar horas de reconstrucción de réplicas.
+**2. Cómputo realmente sin estado.** Mientras la única fuente de verdad esté en el almacenamiento de objetos, los nodos de cómputo no cargan con varios TB de estado. En picos de consulta se pueden levantar rápidamente varios nodos para escanear en paralelo y reducirlos al mínimo cuando baja la carga; si una máquina falla, se reemplaza por otra sin esperar horas a reconstruir réplicas.
 
-**3. Alto rendimiento agregado sobre un protocolo universal.** Muchos descartan el almacenamiento de objetos por "lento" al confundir latencia con rendimiento (throughput). Las redes cloud actuales alcanzan decenas o más de 100 Gbps; el artículo de VLDB 2023 *Exploiting Cloud Object Storage for High-Performance Analytics* demostró que, mediante lecturas concurrentes y rangos grandes, consultar directamente sobre almacenamiento de objetos se acerca al rendimiento de almacenes de datos con caché SSD local. Además, la API S3 es ya un estándar de facto presente en nubes públicas, privadas y centros de datos propios: programar contra `PUT`, `GET` y `Range GET` permite desplegar en casi cualquier entorno.
+**3. Rendimiento suficiente sobre una interfaz común.** Decir que el almacenamiento de objetos es "lento" suele mezclar la latencia de una sola solicitud con el rendimiento agregado. Las redes en la nube actuales ofrecen decenas o cientos de Gbps; el artículo de VLDB 2023 *Exploiting Cloud Object Storage for High-Performance Analytics* verificó que, leyendo en paralelo y con bloques grandes por rango, los motores analíticos que consultan directamente sobre almacenamiento de objetos ya se acercan al rendimiento de los almacenes con caché SSD local. Además, la API S3 funciona como interfaz común con implementaciones compatibles en nubes públicas, privadas y centros de datos propios: programar sobre `PUT`, `GET` y `Range GET` permite ejecutar en distintos entornos.
 
-## Por qué Parquet (formato columnar)
+## Por qué Parquet
 
-Con S3 solo no basta. Volcar JSON crudo o logs de texto directamente en almacenamiento de objetos abarata el espacio, pero cada consulta obliga a descargar archivos completos y parsearlos línea por línea, saturando red y CPU.
+El almacenamiento de objetos por sí solo no basta. Si se vuelcan JSON crudos o logs de texto directamente en S3, guardar resulta barato, pero cada consulta obliga a descargar lotes enteros de archivos y parsearlos línea por línea, saturando red y CPU.
 
-Apache Parquet resuelve la otra mitad: cómo leer lo mínimo posible y escanear rápido sobre un almacenamiento de latencia alta. Su estructura interna se organiza así:
+Apache Parquet resuelve cómo leer lo menos posible sobre un almacenamiento de latencia alta y procesar rápido lo que se descarga. A grandes rasgos, un archivo Parquet tiene esta estructura:
 
 ```text
-+-------------------------------------------------------+
-| Magic Number ("PAR1")                                 |
-+-------------------------------------------------------+
-| Row Group 1                                           |
-|   ├── Column A Chunk (Page 1, Page 2, ...)            |
-|   ├── Column B Chunk (Page 1, Page 2, ...)            |
-|   └── Column C Chunk (Page 1, Page 2, ...)            |
-+-------------------------------------------------------+
-| Row Group 2                                           |
-|   ├── Column A Chunk ...                              |
-|   └── ...                                             |
-+-------------------------------------------------------+
-| Footer Metadata                                       |
-|   ├── Definición del esquema                          |
-|   ├── Desplazamientos en bytes por Row Group / Chunk  |
-|   └── Estadísticas (Min / Max / Nulos) + Bloom Filter |
-+-------------------------------------------------------+
-| Footer Length (4 bytes) | Magic Number ("PAR1")       |
-+-------------------------------------------------------+
++----------------------------------------------------------+
+| Magic Number ("PAR1")                                    |
++----------------------------------------------------------+
+| Row Group 1                                              |
+|   ├── Column A Chunk (Page 1, Page 2, ...)               |
+|   ├── Column B Chunk (Page 1, Page 2, ...)               |
+|   └── Column C Chunk (Page 1, Page 2, ...)               |
++----------------------------------------------------------+
+| Row Group 2                                              |
+|   ├── Column A Chunk ...                                 |
+|   └── ...                                                |
++----------------------------------------------------------+
+| Footer Metadata                                          |
+|   ├── Definición del esquema                             |
+|   ├── Desplazamientos en bytes por Row Group / Chunk     |
+|   └── Estadísticas (Min / Max / Nulos) + Bloom Filter    |
++----------------------------------------------------------+
+| Footer Length (4 bytes) | Magic Number ("PAR1")          |
++----------------------------------------------------------+
 ```
 
-Cuatro propiedades de este diseño encajan a la perfección con el almacenamiento de objetos:
+Este diseño aporta cuatro ventajas directas sobre almacenamiento de objetos:
 
-- **Poda de columnas junto con HTTP `Range GET`**. Muchas consultas solo necesitan tres o cuatro campos de ochenta (como marca temporal, código de estado, canal y latencia). El motor lee el Footer al final del archivo, obtiene el desplazamiento exacto de esas columnas y solicita solo esos rangos de bytes mediante `Range GET`, sin mover el resto por la red. Para [eventos amplios](/es/posts/wide-events/) con decenas de atributos resulta ideal.
-- **Alta compresión que reduce almacenamiento y ancho de banda**. Dentro de una misma columna los valores comparten tipo y suelen repetirse, lo que dispara la eficacia de la codificación por diccionario, RLE (run-length encoding) y delta, antes incluso de aplicar Zstd o Snappy. Los eventos estructurados en Parquet suelen ocupar alrededor de una décima parte que el JSON original, reduciendo a la vez la factura de almacenamiento y el tráfico de lectura.
-- **Estadísticas integradas para poda de bloques (predicate pushdown)**. El Footer y el Page Index guardan mínimo, máximo y conteo de nulos de cada Row Group y Page, además de filtros de Bloom opcionales. Al filtrar por ventana temporal, código de estado o servicio, leer el Footer basta para descartar la gran mayoría de los bloques sin descargar sus datos.
-- **Estándar abierto y ejecución vectorizada**. El diseño columnar encaja de forma natural con formatos columnares en memoria (como Apache Arrow) e instrucciones SIMD del procesador, permitiendo agregar lotes directamente sin convertir fila por fila en objetos. Al ser abierto, los mismos archivos sirven tanto al motor de consultas en tiempo real como a trabajos por lotes o scripts, sin quedar atados a una sola herramienta.
+- **Poda de columnas con HTTP `Range GET`**. Las consultas analíticas suelen usar solo tres o cuatro campos de ochenta (por ejemplo, tiempo, código de estado, canal y duración). El motor lee primero el Footer al final del archivo para obtener los desplazamientos en bytes de esas columnas y luego descarga únicamente esos rangos con `Range GET`; el resto de columnas ni siquiera viaja por la red. En [eventos amplios](/es/posts/wide-events/) con muchos campos el ahorro de tráfico es notable.
+- **Alta compresión que reduce almacenamiento y lecturas**. Los datos de una misma columna comparten tipo y repiten valores cercanos; combinar codificación por diccionario (Dictionary), por longitud de carrera (RLE) y delta con Zstd o Snappy suele comprimir eventos estructurados a alrededor de una décima parte del JSON original.
+- **Estadísticas para saltar bloques (Predicate Pushdown)**. El Footer y el Page Index almacenan el mínimo, el máximo y el conteo de nulos de cada Row Group y Page, y pueden incluir un Bloom Filter. Al filtrar por rango temporal, código de estado o nombre de servicio, basta con leer el Footer para descartar la mayor parte de los bloques que no coinciden.
+- **Formato abierto y preparado para cálculo vectorizado**. Al decodificar, los datos columnares pasan directamente a un formato columnar en memoria (como Apache Arrow) para agregarse en lote mediante instrucciones SIMD de la CPU, sin convertir fila por fila en objetos. Como el formato es abierto, tareas por lotes u otros motores también pueden leer los mismos archivos sin depender de un único sistema.
 
-## Cómo encajan ambas piezas: la arquitectura "object-storage-first"
+## Con estas cuatro capas se convierte en una base de datos
 
-S3 aporta persistencia barata para objetos grandes inmutables y Parquet un diseño columnar eficiente, pero ninguno resuelve por sí solo la escritura en tiempo real, la proliferación de archivos pequeños, la consistencia transaccional ni la latencia en consultas calientes. Las arquitecturas modernas orientadas a almacenamiento de objetos (también llamadas zero-disk) suelen añadir cuatro capas encima:
+S3 se encarga de persistir objetos grandes inmutables y Parquet del diseño columnar en disco, pero juntos todavía no forman una base de datos: no resuelven la escritura en tiempo real, la acumulación de archivos pequeños, la consistencia transaccional entre múltiples archivos ni la latencia de las consultas calientes. Las arquitecturas modernas "orientadas a almacenamiento de objetos" (Object-Storage-First, también llamadas Zero-Disk) suelen añadir cuatro capas encima:
 
 ```text
 Flujo de escritura (OTLP / SQL / Batch)
         │
         ▼
-  Nodos de ingesta (búfer en memoria + WAL en disco/objetos para durabilidad)
-        │  Agrupar, ordenar, codificar en columnas y subir con PUT periódico
+  Nodos de ingesta (búfer en memoria + WAL en disco/objetos)
+        │  Agrupar lotes, codificar por columnas, ordenar y hacer PUT
         ▼
-  ┌──────────────────────────────────────────────────────────┐
-  │            Almacenamiento de objetos (API S3)            │
-  │    Archivos Parquet inmutables + Manifiesto (Manifest)   │
-  └───────────────┬──────────────────────────────────┬───────┘
-                  │ Compactación en segundo plano    │ Range GET (por columna/bloque)
-                  ▼                                  ▼
-     Fusionar archivos pequeños / purgar    Nodos sin estado (+ caché NVMe/RAM local)
+  ┌────────────────────────────────────────────────────────┐
+  │          Almacenamiento de objetos (protocolo S3)      │
+  │  Archivos Parquet inmutables + Manifiesto (Manifest)   │
+  └───────────────┬────────────────────────────────┬───────┘
+                  │ Compactación en segundo plano  │ Range GET (por columna y bloque)
+                  ▼                                ▼
+     Fusionar archivos pequeños /      Nodos de consulta sin estado
+     limpiar datos caducados           (+ caché local solo lectura NVMe/RAM)
 ```
 
-1. **Búfer de escritura y WAL**: Los registros nuevos no se suben uno a uno a S3. Los nodos de ingesta acumulan lotes en memoria por tiempo o partición y los registran en un WAL (cada vez más también volcado en pequeños lotes a almacenamiento de objetos de baja latencia o una capa ligera de logs) para no perder datos. Al alcanzar un umbral de tamaño o tiempo, el lote se codifica en Parquet y se escribe con un único `PUT`.
-2. **Compactación en segundo plano (Compaction)**: Los volcados frecuentes generan muchos archivos Parquet pequeños que degradan las lecturas y encarecen las llamadas API. Tareas sin estado en segundo plano fusionan esos archivos en bloques ordenados de decenas o cientos de megabytes, reordenando por tiempo y dimensiones frecuentes para mejorar el filtrado Min/Max y eliminando datos caducados.
-3. **Manifiesto de metadatos y capa transaccional**: Como el almacenamiento de objetos carece de transacciones nativas entre múltiples archivos, la base de datos mantiene un manifiesto ligero —o adopta un formato de tabla abierto como Apache Iceberg— que registra qué archivos Parquet pertenecen a cada instantánea y qué rangos cubren. Al completar una escritura se actualiza el manifiesto de forma atómica y los lectores siempre ven una instantánea coherente.
-4. **El disco local pasa a ser pura caché**: Los nodos de consulta siguen usando NVMe y RAM locales para cachear bloques calientes y Footers, pero el disco local deja de ser la única copia de los datos. Un acierto en caché responde en menos de un segundo; si una máquina se reinicia o se reemplaza, simplemente vuelve a cargar desde S3 sin tareas pesadas de recuperación.
+1. **Búfer de escritura y WAL**: Los datos nuevos no se suben registro a registro a S3. Se agrupan en memoria en los nodos de ingesta por tiempo o partición y, en paralelo, se escribe un registro previo (WAL; muchas arquitecturas recientes también vuelcan pequeños lotes de WAL a almacenamiento de objetos de baja latencia o a una capa ligera de logs) para no perder datos. Al alcanzar un umbral de tamaño o tiempo, el lote se codifica en Parquet y se sube con un solo `PUT`.
+2. **Compactación en segundo plano (Compaction)**: Los volcados frecuentes generan muchos archivos Parquet pequeños, lo que frena los escaneos y encarece las llamadas a la API. Tareas asíncronas en segundo plano fusionan esos archivos en bloques grandes de decenas o cientos de MB, reordenan por dimensiones frecuentes como tiempo o nombre de servicio para mejorar la poda por Min/Max y eliminan los datos caducados.
+3. **Manifiesto de metadatos e instantáneas (Manifest / Catalog)**: El almacenamiento de objetos no ofrece transacciones entre varios archivos, así que la base de datos mantiene un manifiesto de metadatos (o adopta un formato de tabla abierto como Apache Iceberg) que registra qué archivos Parquet forman parte de la instantánea vigente y qué rangos cubren. Cuando los archivos terminan de escribirse, el manifiesto se actualiza de forma atómica y las lecturas ven siempre una vista coherente.
+4. **El disco local queda como caché de solo lectura**: Los nodos de consulta siguen utilizando NVMe y memoria local para cachear bloques calientes y Footers, pero el disco local deja de guardar la única copia. Si hay acierto en caché la respuesta llega en menos de un segundo; si un nodo se reinicia o se sustituye, vuelve a leer desde S3 y la operación resulta mucho más sencilla.
 
-Comparado con el enfoque clásico, el contraste es claro:
+Comparación entre ambos enfoques:
 
-| Dimensión | Almacenamiento local / bloques tradicional | Arquitectura desacoplada S3 + Parquet |
+| Dimensión | Arquitectura tradicional en disco local / bloques | Arquitectura desacoplada S3 + Parquet |
 |---|---|---|
-| Cómputo y almacenamiento | Acoplados; ampliar espacio suele exigir más cómputo | Desacoplados; el cómputo escala según las consultas |
-| Durabilidad y réplicas | Gestionadas por la base de datos (sharding, réplicas, failover) | Delegadas a la capa de almacenamiento de objetos |
-| Coste de retención larga | Alto; suele forzar clúster caliente + archivo frío no consultable | Bajo; meses o años permanecen consultables en una sola capa |
-| Formato y ecosistema | Archivos propietarios ligados a un motor | Formato columnar abierto legible desde varios motores |
-| Retos principales | Escalado lento y rebalanceo pesado ante fallos | Archivos pequeños, visibilidad de escritura, índices puntuales y coste API |
+| Almacenamiento y cómputo | Muy acoplados; ampliar capacidad suele exigir ampliar cómputo | Desacoplados; los nodos de cómputo escalan según la carga de consultas |
+| Durabilidad y réplicas | La base de datos gestiona particionado, réplicas y recuperación | Delegadas en la capa inferior de almacenamiento de objetos |
+| Coste de retención larga | Alto; suele dividirse en clúster caliente y archivo frío difícil de consultar | Bajo; datos de decenas de días o años siguen en la misma capa, consultables en cualquier momento |
+| Archivos y ecosistema | Formato propietario ligado a un solo motor | Formato columnar abierto legible directamente por varios motores |
+| Dificultades principales | Escalado lento y rebalanceo pesado tras fallos de nodos | Gestión de archivos pequeños, visibilidad de escritura, índices puntuales y coste de API |
 
-## Visto desde la observabilidad: un ejemplo concreto
+## Un ejemplo concreto
 
-Volvamos al servicio de pagos de los artículos anteriores.
+Sigamos con el servicio de pagos de los artículos anteriores.
 
-Cada día, la ruta de pagos genera varios terabytes de [eventos amplios](/es/posts/wide-events/) y Spans a través de [OpenTelemetry](/es/posts/open-telemetry/). Los paneles habituales de guardia miran sobre todo los últimos 15 minutos, pero ante un fallo sutil o una revisión trimestral el equipo necesita revisar incidencias de hace 25 días filtrando por `tenant.id`, `service.version` y `payment.channel` concretos —justo el análisis ad hoc en cualquier dimensión descrito en [Qué es la observabilidad](/es/posts/what-is-observability/).
+Cada día, el flujo de pagos genera varios TB de [eventos amplios](/es/posts/wide-events/) y Spans mediante [OpenTelemetry](/es/posts/open-telemetry/). Los paneles diarios suelen mirar solo los últimos 15 minutos, pero al investigar un fallo de borde o revisar un problema trimestral, el equipo a menudo tiene que consultar detalles de errores de hace 25 días filtrando por `tenant.id`, `service.version` y `payment.channel` concretos —el análisis por cualquier dimensión descrito en [Qué es la observabilidad](/es/posts/what-is-observability/).
 
-En un clúster clásico con SSD locales, el presupuesto suele limitar la retención caliente a 7 días; el resto se descarta o se comprime en archivos fríos, y consultar datos de hace 25 días exige esperar media hora o varias horas para rehidratarlos.
+Con un clúster de SSD locales, por presupuesto los datos calientes solían conservarse solo 7 días y el resto se borraba o se empaquetaba en archivo frío; si hacía falta consultar un registro de hace 25 días, restaurar los datos llevaba media hora o varias horas.
 
-Con un backend basado en S3 + Parquet el flujo se simplifica:
+Al pasar a un backend sobre S3 + Parquet:
 
-1. Los Collectors envían eventos amplios y Spans a la capa de ingesta, que agrupa y ordena por `service.name` y marca temporal y vuelca archivos Parquet cada pocas decenas de segundos ocupando cerca de una décima parte del JSON original; la compactación en segundo plano los agrupa en bloques de cientos de megabytes.
-2. Las consultas cotidianas de la última hora o dos aciertan en la caché local de RAM y NVMe de los nodos de consulta, con una respuesta prácticamente indistinguible de un clúster de disco local.
-3. Cuando toca investigar errores 502 de la versión `2.4.1` en un canal concreto de hace 25 días, el motor consulta el manifiesto para localizar los Parquet de ese día, lee los Footers para descartar Row Groups sin 502 ni versión `2.4.1` y lanza `Range GET` en paralelo trayendo solo cuatro columnas (`timestamp`, `tenant.id`, `downstream.duration.ms` y `error.type`), devolviendo el resultado en segundos.
-4. Consultar datos de hace 5 minutos o de hace 60 días pasa por la misma interfaz y el mismo conjunto de datos, sin migraciones entre capas ni descongelados manuales.
+1. El Collector envía los eventos amplios y Spans a los nodos de ingesta, que ordenan en memoria por `service.name` y tiempo y vuelcan un archivo Parquet al almacenamiento de objetos cada pocas decenas de segundos, con un tamaño cercano a una décima parte del JSON original; la compactación en segundo plano va fusionando esos archivos pequeños en archivos grandes de cientos de MB.
+2. En las consultas habituales de la última hora o dos sobre paneles e incidentes en vivo, los bloques calientes aciertan directamente en la memoria y la caché NVMe local de los nodos de consulta, con tiempos de respuesta similares a los de un clúster con disco local.
+3. Para buscar errores 502 de la versión `2.4.1` en un canal concreto de hace 25 días, el motor consulta primero el Manifest para localizar los archivos Parquet de ese día, lee los Footers para saltar los Row Groups sin 502 ni esa versión y lanza `Range GET` en paralelo trayendo solo cuatro campos (`timestamp`, `tenant.id`, `downstream.duration.ms` y `error.type`), devolviendo el resultado en pocos segundos.
+4. Consultar datos de hace 5 minutos o de hace 60 días pasa por el mismo punto de entrada y el mismo conjunto de datos, sin migraciones entre capas calientes y frías ni restauraciones manuales.
 
-## No es una bala de plata: costes y límites reales
+## Costes y límites que no se pueden esquivar
 
-Esta combinación se ha popularizado rápido, pero tiene límites concretos que conviene tener claros antes de adoptarla:
+Esta arquitectura se usa cada vez más, pero está lejos de servir para todo. Antes de elegirla o implantarla conviene tener claras cinco restricciones:
 
-- **No encaja con actualizaciones frecuentes por fila ni OLTP de milisegundos**. El almacenamiento de objetos es inmutable y Parquet es un formato columnar por lotes. Si la carga realiza decenas de miles de actualizaciones puntuales por segundo con transacciones estrictas, una base OLTP orientada a filas sigue siendo insustituible. Actualizar filas sueltas sobre Parquet acumula archivos de borrado (delete files) y dispara rápidamente la amplificación de lectura y el coste de compactación.
-- **Trampa de archivos pequeños y costes por solicitud API**. Volcar lotes demasiado pequeños —o particionar en exceso por decenas de miles de inquilinos a la vez— llena el almacenamiento de objetos de archivos de pocos kilobytes. El rendimiento de escaneo se desploma y los cargos por `PUT`, `GET` y `LIST` pueden superar al coste del espacio almacenado.
-- **Latencia de visibilidad y cola de latencia**. Agrupar en lotes introduce un retardo de varios segundos hasta que el dato llega a Parquet. Ofrecer visibilidad casi en tiempo real exige fusionar en cada consulta los búferes no volcados (memoria/WAL) con los Parquet históricos en S3, aumentando la complejidad. Además, el almacenamiento de objetos presenta picos ocasionales de cientos de milisegundos que requieren caché local, precarga o solicitudes redundantes (hedged requests).
-- **Las búsquedas puntuales de alta cardinalidad necesitan índices extra**. Las estadísticas Min/Max funcionan muy bien en campos ordenados como marcas temporales, pero fallan casi por completo en valores aleatorios como `trace_id`, `order.id` o `user.id`, donde el rango de casi cualquier Row Group cubre el ID buscado. Resolver búsquedas puntuales en milisegundos sigue exigiendo claves de ordenación adecuadas, filtros de Bloom o índices invertidos secundarios.
-- **Tráfico entre regiones y costes de salida**. El almacenamiento de objetos es barato mientras el cómputo corre en la misma región; leer grandes volúmenes cruzando regiones puede convertir la transferencia de red en la mayor partida de la factura.
+- **No sirve para actualizaciones frecuentes fila a fila ni OLTP de milisegundos**. El almacenamiento de objetos no se modifica in situ y Parquet es un formato inmutable pensado para lecturas y escrituras por lotes. Para decenas de miles de descuentos de saldo por segundo, cambios de estado por fila y transacciones estrictas, las bases OLTP orientadas a filas siguen siendo insustituibles. Forzar actualizaciones frecuentes por fila sobre Parquet obliga a escribir archivos de borrado (delete files) sin parar, disparando la amplificación de lectura y el coste de compactación.
+- **Los archivos pequeños hunden el rendimiento y suben la factura de API**. Si los lotes de volcado son demasiado pequeños o se particiona por decenas de miles de inquilinos a la vez, el almacenamiento de objetos se llena pronto de archivos de unos pocos KB. El escaneo se vuelve mucho más lento y el coste por número de llamadas `PUT`, `GET` y `LIST` puede llegar a superar al del propio almacenamiento.
+- **Visibilidad en tiempo real y picos de latencia de cola**. Agrupar antes de volcar implica que los datos tardan entre unos segundos y decenas de segundos en llegar a Parquet. Para consultar un registro a los dos segundos de escribirlo, el motor tiene que combinar en la misma consulta los datos calientes aún en memoria o WAL con los Parquet históricos en S3, lo que añade complejidad. Además, el almacenamiento de objetos sufre picos ocasionales de cientos de milisegundos; los paneles en producción y las consultas con mucha concurrencia necesitan caché local, prelectura o solicitudes redundantes (hedged requests), y también conviene aislar bien la compactación en segundo plano para que no compita por CPU y ancho de banda con las consultas en vivo.
+- **Las búsquedas puntuales de alta cardinalidad requieren índices adicionales**. Min/Max poda con mucha precisión campos ordenados como marcas temporales, pero apenas sirve para valores aleatorios como `trace_id`, `order.id` o `user.id`, donde el intervalo mínimo-máximo de casi cada Row Group cubre el ID buscado. Resolver búsquedas puntuales por `trace_id` en milisegundos exige diseñar bien las claves de ordenación, añadir Bloom Filters o mantener índices invertidos o secundarios.
+- **El tráfico entre regiones pasa desapercibido con facilidad**. El almacenamiento de objetos sale barato siempre que los nodos de cómputo y el bucket estén en la misma región; leer grandes volúmenes cruzando regiones puede convertir el tráfico de salida en la parte más cara de la factura.
 
-## Criterios prácticos para elegir y desplegar
+Al evaluar esta opción basta con revisar tres puntos: si la carga consiste sobre todo en escrituras por adición con escaneos y agregaciones por rango; si el periodo de retención es suficientemente largo (para conservar solo 3 días muy calientes en memoria, pasar a almacenamiento de objetos aporta poco); y si el sistema elegido usa realmente un formato de tabla abierto en lugar de tratar S3 como un disco corriente manteniendo metadatos e índices encerrados en un formato privado.
 
-Al evaluar bases de datos o backends de observabilidad basados en S3 + Parquet, cuatro comprobaciones ayudan a separar arquitectura sólida de marketing:
+## Algunos malentendidos habituales
 
-**1. Revisa primero tu patrón de lectura y escritura.** Ingesta mayoritariamente por adición (append-only) con escaneos y agregaciones por tiempo o dimensiones —logs, trazas, métricas, eventos amplios, analítica de eventos, almacenes de datos— es el terreno natural de este diseño; las actualizaciones concurrentes in situ no lo son.
-
-**2. Evalúa retención y proporción caliente/frío.** Si solo conservas 3 días de datos muy calientes siempre en RAM, el ahorro del almacenamiento de objetos será modesto. Si necesitas 30 días, 90 días o años consultables bajo demanda, desacoplar almacenamiento y cómputo marca una gran diferencia.
-
-**3. Prueba caché, visibilidad reciente y aislamiento de la compactación.** No te quedes solo en pruebas de escaneo frío. Comprueba si un registro escrito hace 2 segundos ya es consultable, si la tasa de aciertos de caché aguanta paneles concurrentes y si la compactación en segundo plano compite por CPU y ancho de banda con las consultas en vivo.
-
-**4. Comprueba si la apertura es real.** Dos sistemas pueden usar S3 + Parquet y comportarse de forma opuesta: uno sigue un formato de tabla abierto como Iceberg con archivos legibles por otros motores; otro usa S3 solo como disco bruto bajo metadatos, índices y cifrado propietarios. Si evitar el bloqueo de proveedor importa en tu proyecto, verifícalo desde el principio.
-
-## Malentendidos comunes
-
-- **"S3 tiene decenas de milisegundos de latencia, así que consultar siempre será lento."** Latencia y rendimiento son cosas distintas. Un `GET` aislado es más lento que un NVMe local, pero combinar poda con Footer, `Range GET` por columna, descargas paralelas y caché local ofrece habitualmente respuestas analíticas en menos de un segundo o unos pocos segundos.
-- **"Guardar JSON en S3 ya es barato, ¿para qué complicarse con Parquet?"** El JSON reduce el precio por GB pero traslada el coste y la espera a cada consulta: sin poda de columnas, con baja compresión y sin estadísticas por bloque, cada lectura descarga y parsea todo el texto. Parquet es lo que hace que almacenar barato siga siendo consultable.
-- **"S3 + Parquet reemplazará a todas las bases de datos."** Está transformando las bases analíticas, los motores de series temporales y los backends de observabilidad, pero no sustituye a las bases OLTP transaccionales. Sus patrones de acceso son distintos y seguirán conviviendo.
-- **"El almacenamiento de objetos siempre sale más barato que el disco local."** Solo si los tamaños de archivo son sanos, la caché evita reescaneos repetitivos y cómputo y almacenamiento comparten región. Archivos diminutos descontrolados o paneles sin caché escaneando S3 cada minuto pueden costar más en API y cómputo que los discos locales.
-- **"Usar Parquet elimina automáticamente el bloqueo de proveedor."** El formato abierto de archivo es solo la base. Si los protocolos de ingesta, el catálogo de metadatos, los índices secundarios y el lenguaje de consulta son propietarios, migrar sigue costando esfuerzo; el bloqueo se reduce de verdad combinando formato abierto, tabla abierta y protocolos estándar de ingesta (como OTLP en observabilidad).
+- **"S3 tiene decenas de milisegundos de latencia, así que consultar siempre será lento"**. Un `GET` aislado es más lento que un NVMe local, pero una consulta analítica depende del rendimiento total tras la poda y de la tasa de acierto en caché. Saltar bloques con el Footer, usar `Range GET` por columna, descargar en paralelo y apoyarse en caché local permite obtener respuestas en menos de un segundo o en pocos segundos.
+- **"Guardar JSON directamente en S3 ya ahorra dinero, ¿para qué complicarse con Parquet?"**. El JSON es barato de almacenar, pero sin poda de columnas, con menor compresión y sin estadísticas por bloque, cada consulta tiene que descargar y deserializar el texto completo; lo que se ahorra en disco se acaba pagando en tiempo de escaneo y cómputo.
+- **"Pasar a almacenamiento de objetos siempre sale más barato que el disco local"**. Solo si el tamaño de los archivos es razonable, la caché funciona y cómputo y almacenamiento comparten región. Con archivos pequeños descontrolados o sin caché —haciendo que los paneles escaneen S3 cada minuto—, los costes de API y cómputo pueden superar a los del disco local.
+- **"Usar Parquet elimina el bloqueo de proveedor"**. El formato de archivo abierto es solo la capa inferior. Si el protocolo de ingesta, el catálogo de metadatos, los índices secundarios y el dialecto de consulta son privados, migrar seguirá costando trabajo; lo que reduce de verdad el bloqueo es combinar formato de archivo abierto, formato de tabla abierto y protocolos de entrada estándar (como OTLP en observabilidad).
 
 ## Resumen
 
-Las nuevas bases de datos analíticas convergen en S3 + Parquet no por moda, sino como una división natural del trabajo sobre infraestructura cloud madura: el almacenamiento de objetos convierte la persistencia barata, elástica y durable en un servicio base, y Parquet convierte la poda de columnas, la alta compresión, las estadísticas por bloque y la interoperabilidad abierta en un estándar de archivo. Apoyarse en ambos permite a los motores soltar la carga más pesada del almacenamiento distribuido, convertir el cómputo en una capa elástica sin estado y mantener decenas de terabytes de eventos amplios y trazas consultables a un coste razonable. Sus límites siguen ahí —control de archivos pequeños, visibilidad en tiempo casi real, índices para búsquedas puntuales de alta cardinalidad y la frontera con OLTP— y es justo donde se demuestra la solidez de cada motor.
+El giro de las nuevas bases de datos analíticas hacia S3 + Parquet responde, en el fondo, a una división del trabajo hecha posible por infraestructura ya madura: el almacenamiento de objetos asume la persistencia económica y duradera, y Parquet asume la poda de columnas, la alta compresión y el descarte por bloques en la capa de archivos. Con esas dos bases, la base de datos deja de cargar con toda la complejidad del almacenamiento distribuido, el cómputo puede escalar según la demanda de consultas y decenas de TB de eventos amplios y trazas en observabilidad permanecen en línea y consultables a un coste asumible. Aun así, siguen presentes la gestión de archivos pequeños, la integración con datos calientes recientes, los índices para búsquedas puntuales de alta cardinalidad y la frontera con OLTP; que un sistema funcione bien en producción suele depender precisamente de esos detalles construidos sobre S3 y Parquet.
 
 ## Lecturas recomendadas
 
